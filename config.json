@@ -1,0 +1,60 @@
+{
+  "models": {
+    "router": "phi3:3.8b",
+    "workers": "qwen2.5:7b",
+    "synthesizer": "qwen2.5:7b",
+    "synthesizer_fallback": "phi3:3.8b",
+    "embedder": "nomic-embed-text",
+    "vision": "llava:7b"
+  },
+  "parallel": {
+    "max_workers": 1,
+    "worker_timeout": 30
+  },
+  "retrieval": {
+    "top_k_semantic": 10,
+    "top_k_structure": 5,
+    "top_k_graph": 5,
+    "weights": {
+      "semantic": 0.6,
+      "bm25": 0.25,
+      "graph": 0.15
+    },
+    "max_per_file": 2,
+    "max_per_paragraph": 2,
+    "max_per_page": 3,
+    "enable_graph": false,
+    "strict_mode": true,
+    "answer_style": "concise",
+    "map_reduce_threshold": 12
+  },
+  "learning": {
+    "positive_boost": 1.15,
+    "negative_penalty": 0.85,
+    "max_weight": 2.0,
+    "min_weight": 0.3,
+    "query_clusters": 50,
+    "weight_decay": 0.99
+  },
+  "emergent": {
+    "min_cluster_size": 5,
+    "discovery_frequency": 100,
+    "resolution": 1.0,
+    "prune_days": 30
+  },
+  "history": {
+    "max_turns": 20,
+    "retrieval_turns": 3
+  },
+  "cache": {
+    "max_entries": 50
+  },
+  "timeouts": {
+    "model_seconds": 180
+  },
+  "ui": {
+    "port": 7860,
+    "share": false,
+    "theme": "default"
+  }
+}

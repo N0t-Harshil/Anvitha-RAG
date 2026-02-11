@@ -1,0 +1,15 @@
+ollama>=0.1.20
+faiss-cpu>=1.7.4  # faiss-gpu is not available on Windows
+numpy>=1.24.0
+networkx>=3.1
+PyPDF2>=3.0.0
+pdf2image>=1.16.3
+pillow>=10.0.0
+python-magic-bin>=0.4.14  # Windows only
+gradio>=4.0.0
+sentence-transformers>=2.2.2
+rank-bm25>=0.2.2
+sqlite-utils>=3.35
+python-dotenv>=1.0.0
+aiofiles>=23.0.0
+pywebview>=4.0.0
