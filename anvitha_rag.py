@@ -94,6 +94,9 @@ class BrainRAG:
 
         self.config = self._load_config()
         self.models = self.config["models"]
+        self.hardware = {"gpu": False, "gpu_count": 0}
+        self._detect_hardware()
+        self._auto_select_models()
 
         self.conn: Optional[sqlite3.Connection] = None
         self.sent_index: Optional[faiss.Index] = None
@@ -771,6 +774,12 @@ class BrainRAG:
         except Exception:
             return []
 
+    def _has_model(self, name: str) -> bool:
+        for m in self.list_models():
+            if m == name:
+                return True
+        return False
+
     def update_runtime_options(self, options: Dict[str, object]) -> None:
         retrieval = self.config.get("retrieval", {})
         for key in ["top_k_semantic", "top_k_structure", "top_k_graph", "answer_style", "strict_mode", "enable_graph"]:
@@ -795,6 +804,40 @@ class BrainRAG:
             self.models["embedder"] = embedder
         if vision:
             self.models["vision"] = vision
+
+    def _detect_hardware(self) -> None:
+        gpu = False
+        gpu_count = 0
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                gpu = True
+                gpu_count = torch.cuda.device_count()
+        except Exception:
+            pass
+        try:
+            gpu_count = max(gpu_count, faiss.get_num_gpus())
+            gpu = gpu_count > 0
+        except Exception:
+            pass
+        self.hardware = {"gpu": gpu, "gpu_count": gpu_count}
+
+    def _auto_select_models(self) -> None:
+        if not self.hardware.get("gpu", False):
+            # stay on CPU-friendly defaults
+            if "synthesizer_fallback" not in self.models:
+                self.models["synthesizer_fallback"] = "phi3:3.8b"
+            return
+
+        # GPU available: prefer larger synthesizer if present locally
+        preferred = "qwen2.5:14b"
+        if self._has_model(preferred):
+            self.models["synthesizer_fallback"] = self.models.get("synthesizer", "qwen2.5:7b")
+            self.models["synthesizer"] = preferred
+        else:
+            # keep current but ensure a fallback exists
+            self.models["synthesizer_fallback"] = self.models.get("synthesizer_fallback", "qwen2.5:7b")
 
     def discover_emergent_topics(self, min_cluster_size: int = 5) -> List[Dict[str, object]]:
         topics: List[Dict[str, object]] = []

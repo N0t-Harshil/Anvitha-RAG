@@ -9,6 +9,8 @@ Unlike traditional RAG systems that use static retrieval, ANVITHA RAG implements
 - Conversation Memory: Last turns influence retrieval and answers
 - Self-Review: 5-pass critique and rewrite for higher quality
 - Clickable citations: links to rendered pages when available
+- Auto hardware sense: detects GPU presence and uses a larger synthesizer if available, otherwise stays on CPU-friendly defaults
+- Multiple answer styles: concise, step-by-step, bullet-summary, full-explanation, detailed, easy-to-follow
 
 Built for 24GB system RAM. No GPU required.
 
@@ -153,6 +155,7 @@ ollama pull llava:7b   # Vision summaries for PDFs (optional)
 - Synthesizer: final answer generation and self-review.
 - Embedder: vector embeddings.
 - Vision: PDF page visual summary (optional, disabled by default).
+- Auto-pick: if a GPU is detected (torch optional) and `qwen2.5:14b` is already pulled, ANVITHA RAG will use it as the synthesizer; otherwise it keeps CPU defaults.
 
 CPU-only note: these models run on CPU but will be slower than GPU. The default config uses `qwen2.5:7b` for synthesis and falls back to `phi3:3.8b` if a timeout happens. Vision is off by default for CPU-only systems. To enable it, set `ANVITHA_VISION=1` in your environment.
 
@@ -172,7 +175,7 @@ python anvitha.py
 
 The app auto-creates the database on first run. You do not need to run separate setup or ingest scripts unless you want CLI automation.
 
-### Simple “Non-Technical” Usage
+### Simple "Non-Technical" Usage
 1. Open the app at `http://127.0.0.1:7860` (it prints the URL in the terminal).
 2. Go to the `Files` tab:
    - Click `PDF files` and select one or more PDFs.
@@ -182,9 +185,10 @@ The app auto-creates the database on first run. You do not need to run separate 
    - Tip: click `Use all files` to quickly clear the selection.
    - Type your question and click `Send`.
 
-While the model runs, you’ll see a `Thinking...` indicator under the chat. When the answer appears:
+While the model runs, you'll see a `Thinking...` indicator under the chat. When the answer appears:
 - Click `Helpful` or `Unhelpful` to teach the system what was correct (adaptive learning).
-- Citations like `[2:5:0.82]` are clickable when page images exist (requires Poppler). If Poppler isn’t installed, you can still use the `Sources` table in the right panel.
+- Citations like `[2:5:0.82]` are clickable when page images exist (requires Poppler). If Poppler isn't installed, you can still use the `Sources` table in the right panel.
+- Answer style menu includes: `concise`, `step-by-step`, `bullet-summary`, `full-explanation`, `detailed`, `easy-to-follow`.
 
 Optional desktop window (does not open a browser):
 ```powershell
@@ -461,8 +465,8 @@ If you see `Model ... timed out`:
 ### PDF Page Rendering Warning
 If you see `Could not render PDF pages`, Poppler is not installed or on PATH. The app will still ingest text, but page previews and vision summaries will be skipped.
 
-### Citations Not Clickable / Don’t Open
-Clickable citations need rendered page images. If they don’t open:
+### Citations Not Clickable / Don't Open
+Clickable citations need rendered page images. If they don't open:
 1. Install Poppler and re-ingest the PDF(s) so `data/pages/` gets created.
 2. Some browsers block `file://` links from a web page. In that case, use the `Sources` panel or open the image directly from `data/pages/file_<id>/page_<num>.png`.
 
@@ -473,6 +477,12 @@ Clickable citations need rendered page images. If they don’t open:
 - More advanced reranking
 - Better source viewing and file navigation
 - More detailed performance dashboards
+
+---
+
+## Performance Benchmarks
+
+CPU-only performance varies by model and hardware. Use smaller models for faster answers. Increase `timeouts.model_seconds` if you see timeouts.
 
 ---
 

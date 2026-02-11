@@ -195,6 +195,7 @@ Chat tab details:
 - If you select nothing, it uses all ingested files.
 - A Thinking indicator shows while models are running.
 - Citations in answers are clickable when page images exist (Poppler needed).
+- Answer styles available: concise, step-by-step, bullet-summary, full-explanation, detailed, easy-to-follow.
 
 Files tab details:
 - Upload and ingest PDFs from the UI (recommended).
@@ -209,6 +210,7 @@ Files tab details:
 - Synthesizer can fall back to a smaller model if a timeout occurs (configurable).
 - Citations in answers become clickable links to rendered page images when available.
 - Citation format: `[FileID:page:score]` is emitted as a markdown link when `data/pages/file_<id>/page_<page>.png` exists.
+- Hardware detection: ANVITHA RAG detects GPUs (torch optional; faiss fallback). If a GPU is found and `qwen2.5:14b` is installed, it is automatically used as the synthesizer; otherwise it keeps CPU-friendly defaults.
 
 12) Where Data Goes (Summary)
 

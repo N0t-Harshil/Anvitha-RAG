@@ -508,7 +508,14 @@ def build_ui():
 
                 with gr.Accordion("Answer Controls", open=False):
                     answer_style = gr.Dropdown(
-                        choices=["concise", "step-by-step", "bullet-summary"],
+                        choices=[
+                            "concise",
+                            "step-by-step",
+                            "bullet-summary",
+                            "full-explanation",
+                            "detailed",
+                            "easy-to-follow",
+                        ],
                         value="concise",
                         label="Answer style",
                     )
