@@ -1,19 +1,19 @@
 # Contributing
 
-Thanks for your interest in contributing to ANVITHA RAG.
+Thanks for your interest in contributing to ANVITHA.
 
 ## Quick Start
 1. Fork the repo and create a feature branch.
 2. Keep changes focused and add tests when possible.
-3. Run formatting and any tests before submitting.
+3. Run the tests before submitting: `python -m pytest tests` (no Ollama needed).
 4. Open a pull request with a clear description and motivation.
 
 ## Areas of Interest
-- Relationship extraction
-- Local reranker integration
-- UI improvements
-- Benchmarking
-- Documentation
+- Better topic extraction with small models
+- Semantic (not only word-level) answer checking
+- OCR for scanned PDFs
+- More file types (DOCX, HTML)
+- Benchmarks on other hardware and models
 
 ## Style
 - Prefer small, readable functions.

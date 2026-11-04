@@ -1,17 +1,18 @@
+"""Re-embed every topic note (run after switching the embedding model)."""
+
 import asyncio
 
 from anvitha_rag import BrainRAG
 
 
-def main() -> None:
+async def run() -> None:
     rag = BrainRAG()
-
-    async def run() -> None:
-        await rag.initialize()
-        rag.rebuild_indices()
-
-    asyncio.run(run())
+    await rag.initialize()
+    await rag.refresh_vault()
+    notes = list(rag.vault.topics.values())
+    await rag._ensure_embeddings(notes)
+    print(f"Re-embedded {len(notes)} topic notes with {rag.embedder.label}.")
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(run())

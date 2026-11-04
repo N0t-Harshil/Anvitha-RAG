@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ANVITHA</title>
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d2a4a'/%3E%3Cg stroke='%23a9d1f0' stroke-width='1.6' fill='none'%3E%3Cpath d='M9 22 16 9l7 13'/%3E%3Cpath d='M12 17h8'/%3E%3C/g%3E%3Ccircle cx='16' cy='9' r='2.4' fill='%23f2c14e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+<script>
+  try { const t = localStorage.getItem("anvitha-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <a class="brand" href="#chat" aria-label="ANVITHA home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="currentColor" stroke-width="1.6" fill="none"><path d="M9 22 16 9l7 13"/><path d="M12 17h8"/></g><circle cx="16" cy="9" r="2.4" class="brand-dot"/></svg>
+      <span>Anvitha</span>
+    </a>
+    <button class="rail-search" id="searchBtn" type="button" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Search</span></button>
+    <a href="#chat" data-view="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Chat</span></a>
+    <a href="#vault" data-view="vault"><svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="17" r="2.2"/><path d="M8 8l3 7M16.5 7.8 13 15M8.2 7h7.6"/></svg><span>Vault</span></a>
+    <a href="#library" data-view="library"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg><span>Library</span></a>
+    <a href="#log" data-view="log"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg><span>Log</span></a>
+    <div class="rail-spacer"></div>
+    <a href="#settings" data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span>Settings</span></a>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch light or dark theme">
+      <svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+    </button>
+  </nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div class="statusbar" id="statusbar"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="palette" id="palette" hidden></div>
+<script src="/static/md.js"></script>
+<script src="/static/graph.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

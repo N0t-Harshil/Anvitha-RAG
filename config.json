@@ -1,60 +1,42 @@
 {
-  "models": {
-    "router": "phi3:3.8b",
-    "workers": "qwen2.5:7b",
-    "synthesizer": "qwen2.5:7b",
-    "synthesizer_fallback": "phi3:3.8b",
-    "embedder": "nomic-embed-text",
-    "vision": "llava:7b"
+  "llm": {
+    "provider": "ollama",
+    "model": "qwen3.5:0.8b",
+    "base_url": "",
+    "num_ctx": 8192,
+    "temperature": 0.1,
+    "timeout_seconds": 300,
+    "concurrency": 1
   },
-  "parallel": {
-    "max_workers": 1,
-    "worker_timeout": 30
+  "embedding": {
+    "provider": "ollama",
+    "model": "nomic-embed-text",
+    "base_url": "",
+    "batch_size": 32
   },
-  "retrieval": {
-    "top_k_semantic": 10,
-    "top_k_structure": 5,
-    "top_k_graph": 5,
-    "weights": {
-      "semantic": 0.6,
-      "bm25": 0.25,
-      "graph": 0.15
-    },
-    "max_per_file": 2,
-    "max_per_paragraph": 2,
-    "max_per_page": 3,
-    "enable_graph": false,
-    "strict_mode": true,
-    "answer_style": "concise",
-    "map_reduce_threshold": 12
+  "ingest": {
+    "section_words": 400,
+    "max_topics_per_section": 4,
+    "max_facts_per_topic": 6,
+    "min_fact_support": 0.6,
+    "merge_threshold": 0.86,
+    "link_threshold": 0.72,
+    "max_related": 8
   },
-  "learning": {
-    "positive_boost": 1.15,
-    "negative_penalty": 0.85,
-    "max_weight": 2.0,
-    "min_weight": 0.3,
-    "query_clusters": 50,
-    "weight_decay": 0.99
+  "answer": {
+    "style": "concise",
+    "candidates": 6,
+    "max_notes": 3,
+    "min_score": 0.42,
+    "strong_score": 0.65,
+    "llm_pick": false,
+    "keep_ratio": 0.8,
+    "max_context_words": 1800,
+    "history_turns": 3
   },
-  "emergent": {
-    "min_cluster_size": 5,
-    "discovery_frequency": 100,
-    "resolution": 1.0,
-    "prune_days": 30
-  },
-  "history": {
-    "max_turns": 20,
-    "retrieval_turns": 3
-  },
-  "cache": {
-    "max_entries": 50
-  },
-  "timeouts": {
-    "model_seconds": 180
-  },
-  "ui": {
+  "server": {
+    "host": "127.0.0.1",
     "port": 7860,
-    "share": false,
-    "theme": "default"
+    "open_browser": true
   }
 }

@@ -1,222 +1,24 @@
-ANVITHA RAG - How It Works (Detailed)
+ANVITHA: how it works
 
-This document explains the full system flow, including how data is ingested, stored, retrieved, and refined into final answers. It also covers conversation history, self-review, metadata filters, sessions, and file management.
+The full explanation, with diagrams, examples and measured numbers, is in README.md
+(section "How it works"). The design notes are in docs/design/vault-design.md.
 
-0) Simple User Flow (for non-technical users)
+In short:
 
-This is the simplest way to use ANVITHA RAG:
-1. Start Ollama: `ollama serve`
-2. Start the app: `python anvitha.py`
-3. In the UI:
-   - Files tab -> choose one or more PDFs -> click Ingest
-   - Chat tab -> (optional) choose which file(s) to use -> ask your question -> Send
-   - Helpful / Unhelpful buttons teach the system which answers were good
+1. Adding a file
+   - The original is copied unchanged to data/vault/originals/.
+   - Text is extracted per page, cleaned, and split into sections of about 400 words.
+   - The model lists the topics and facts in each section (as JSON).
+   - Code keeps only facts whose words and numbers appear in that section, and records each fact's page.
+   - Topics already in the vault (same title, alias, or very similar meaning) are merged; others become new notes.
+   - Notes are linked, summaries refreshed, and index.md and log.md updated.
 
-While the model runs, the UI shows a Thinking indicator so you know it is working.
+2. Asking a question
+   - Topic notes are scored by meaning (the note and each of its facts) and by keywords.
+   - If nothing is relevant, ANVITHA says so without calling the model.
+   - The best notes and excerpts from the cited pages are sent to the model.
+   - Code removes any sentence or clause that the vault does not support, and fixes citations.
 
-1) Architecture Overview
-
-ANVITHA RAG is organized into four major layers:
-- Ingestion layer: reads PDFs, cleans text, builds chunks, and stores everything.
-- Retrieval layer: runs semantic, BM25, and graph retrieval in parallel.
-- Reasoning layer: combines results and runs 5x self-review synthesis.
-- UI layer: chat, file management, sessions, topics, and model controls.
-
-CPU-only note:
-- ANVITHA RAG runs on CPU-only systems with 24GB RAM.
-- Large models will be slower on CPU; the default config uses qwen2.5:7b for synthesis.
-- If a model call times out, ANVITHA RAG falls back to phi3:3.8b for synthesis or routing.
-
-High-level data flow:
-```
-PDFs -> Ingestion -> SQLite + FAISS
-Queries -> Retrieval -> Hybrid Merge -> Self-Review -> Answer
-Feedback -> Adaptive Weights + Graph -> Better Retrieval
-```
-
-Architecture diagram (logical view):
-```
-User -> UI (anvitha.py) -> Query Handler
-                         -> Router
-                         -> Parallel Retrieval
-                            - Semantic (FAISS)
-                            - Structure (BM25)
-                            - Graph (NetworkX)
-                         -> Hybrid Scoring + Diversity
-                         -> Self-Review x5 (Synthesizer, fallback on timeout)
-                         -> Final Answer + Citations
-                         -> Learning + Topic Graph
-
-Stores:
-  SQLite (anvitha.db)
-  FAISS indices (.faiss)
-  Vector caches (.npy)
-  JSON state (pathway_weights, concept_graph, topics)
-```
-
-Code map:
-- `anvitha_rag.py`: Core engine (ingestion, retrieval, learning, self-review, storage).
-- `anvitha.py`: Main UI (chat, filters, sessions, topics, models). This is the only file you need to run.
-- `anvitha_app.py`: Desktop wrapper (pywebview) - optional. `python anvitha.py --desktop` runs without opening a browser.
-- `anvitha_ingest.py`: CLI ingestion (optional).
-- `anvitha_setup_db.py`: DB bootstrap and migrations (auto-run by the app).
-- `anvitha_rebuild_indices.py`: Rebuild FAISS indices (optional).
-
-2) Ingestion Pipeline (Where data comes from and where it goes)
-
-Input: PDF file on disk, ingested via the UI (recommended) or anvitha_ingest.py (optional).
-
-Steps:
-1. PyPDF2 extracts raw text for each page.
-2. Cleanup removes repeated headers/footers, page numbers, and excess whitespace.
-3. Headings are detected and stored as structure_nodes.
-4. Paragraph windows are created (2-3 paragraphs, 200-400 tokens).
-5. Short sentences are bundled to reduce fragmentation.
-6. Each paragraph window is stored in SQLite (paragraphs table).
-7. Each sentence is stored in SQLite (sentences table).
-8. Embeddings are created using the embedder model (nomic-embed-text).
-9. Embeddings are stored in FAISS indices and cached .npy arrays.
-10. Optional vision summaries (llava) are stored in structure_nodes when ANVITHA_VISION=1.
-
-3) Storage Layout
-
-SQLite database: data/anvitha.db
-- files: file metadata and flags
-- paragraphs: paragraph windows
-- sentences: sentence chunks
-- structure_nodes: section/page/vision nodes
-- query_log: query audit trail with latency
-- sessions: conversation sessions
-- conversations: history with drafts and final answers
-
-FAISS indices:
-- data/sent_index.faiss
-- data/para_index.faiss
-
-Vector caches:
-- data/sent_ids.npy and data/sent_vectors.npy
-- data/para_ids.npy and data/para_vectors.npy
-
-Learning state:
-- data/pathway_weights.json
-- data/concept_graph.json
-- data/emergent_topics.json
-- data/query_state.json
-
-4) Retrieval Pipeline (What happens when you ask a question)
-
-Input: query text + optional filters (files, tags, doc_type, flags, date range).
-
-Steps:
-1. Conversation history is loaded for the active session.
-2. Retrieval text is built from last 3 turns plus the new query.
-3. Retrieval text is embedded into a query vector.
-4. Router model decides which strategies to run.
-5. Semantic search (FAISS sentence index) runs in parallel.
-6. Structure search (BM25 over paragraphs) runs in parallel.
-7. Graph search (co-activation graph) runs in parallel if enabled.
-8. Results are normalized and combined with hybrid weights.
-9. Diversity re-ranking enforces limits per file, paragraph, and page.
-10. Emergent topics may add full clusters if matched.
-11. Top-K chunks are selected and saved as sources for the UI.
-
-5) Answer Generation and 5x Self-Review
-
-- A strict grounding prompt is used when strict_mode is enabled.
-- If context is large, map-reduce summarization is applied per file.
-- Draft 1: synthesizer generates the first answer.
-- Drafts 2-5: synthesizer critiques and rewrites the previous draft.
-- Final: synthesizer selects or synthesizes the best answer.
-- Final answer is stored in conversations table with all drafts.
-
-Self-review template (conceptual):
-```
-SYSTEM: You are reviewing your own previous answer.
-Check grounding, relevance, logic, contradictions, and clarity.
-Rewrite a better version using only provided chunks.
-```
-
-6) Conversation History and Sessions
-
-- Sessions are stored in the sessions table.
-- Each query/answer is stored in conversations with:
-  - user_query
-  - retrieved_chunks
-  - draft1..draft5
-  - final_answer
-  - feedback
-- The UI allows creating and switching sessions.
-- Pathway weights are tracked per session.
-
-7) Adaptive Learning and Topic Discovery
-
-- Each query is hashed into a cluster.
-- Pathway weights map (cluster -> chunk) stored per session.
-- Positive feedback strengthens chunk weights.
-- Negative feedback weakens chunk weights and nearby graph nodes.
-- Weights decay daily by weight_decay (when enabled) to prevent drift.
-- Co-activation graph builds edges between chunks that appear together.
-- Communities in the graph become emergent topics.
-- Topics can be upvoted/downvoted in the UI.
-- Old topics are pruned after prune_days.
-
-8) Filters and Metadata
-
-Each file can have:
-- doc_type
-- tags (comma-separated)
-- quality_score
-- flags: low_quality, outdated, primary_source
-
-Filters are applied during retrieval:
-- file_ids
-- doc_types
-- tags
-- date range
-- flags
-
-9) File Deletion
-
-When a file is deleted:
-- Sentence and paragraph rows are removed from SQLite.
-- Related vectors are removed from FAISS and cached arrays.
-- Concept graph nodes are removed.
-- Rendered pages are deleted from data/pages/file_<id>.
-
-10) UI Architecture
-
-Tabs:
-- Chat: ask questions and see answers (simple).
-- Files: upload and manage PDFs (simple).
-- Advanced: optional filters, answer controls, sessions, topics, models.
-
-Chat tab details:
-- "Use these files" lets you select which PDFs the answer should come from.
-- If you select nothing, it uses all ingested files.
-- A Thinking indicator shows while models are running.
-- Citations in answers are clickable when page images exist (Poppler needed).
-- Answer styles available: concise, step-by-step, bullet-summary, full-explanation, detailed, easy-to-follow.
-
-Files tab details:
-- Upload and ingest PDFs from the UI (recommended).
-- Doc type uses a dropdown with common choices, but you can type your own value.
-- Delete removes a file and its chunks/vectors from local storage.
-
-11) Model Management
-
-- Models are listed from Ollama and can be changed in the UI.
-- Router, synthesizer, embedder, and vision models are adjustable.
-- Model calls use timeouts and report missing models clearly.
-- Synthesizer can fall back to a smaller model if a timeout occurs (configurable).
-- Citations in answers become clickable links to rendered page images when available.
-- Citation format: `[FileID:page:score]` is emitted as a markdown link when `data/pages/file_<id>/page_<page>.png` exists.
-- Hardware detection: ANVITHA RAG detects GPUs (torch optional; faiss fallback). If a GPU is found and `qwen2.5:14b` is installed, it is automatically used as the synthesizer; otherwise it keeps CPU-friendly defaults.
-
-12) Where Data Goes (Summary)
-
-- PDFs -> cleaned text -> SQLite + FAISS
-- Queries -> embeddings -> retrieval -> answers -> history
-- Feedback -> pathway_weights.json + graph updates
-- Topics -> emergent_topics.json
-
-This is a fully local system. All documents, vectors, and logs remain on your machine.
+3. Changes
+   - Every change is written to data/vault/log.md with time, who made it, and lines added or removed.
+   - Edits made in Obsidian or another editor are detected and logged on the next start.

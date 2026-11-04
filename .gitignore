@@ -1,0 +1,9 @@
+.env
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.remember/
+.playwright-mcp/
+venv/
+.venv/

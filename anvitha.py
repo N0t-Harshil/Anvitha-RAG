@@ -1,674 +1,343 @@
+"""ANVITHA: run this file to start the app.
+
+    python anvitha.py              # opens http://127.0.0.1:7860 in your browser
+    python anvitha.py --desktop    # native window (needs pywebview)
+    python anvitha.py --no-browser --port 8000
+"""
+
+from __future__ import annotations
+
 import argparse
 import asyncio
-import sys
+import json
+import os
+import shutil
+import tempfile
 import threading
 import time
-from typing import Dict, List, Tuple, Any
+import webbrowser
+from pathlib import Path
+from typing import Any, AsyncIterator, Dict, List, Optional
 
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from anvitha_extract import SUPPORTED_EXTENSIONS
+from anvitha_llm import LLMError
 from anvitha_rag import BrainRAG
 
-rag = BrainRAG()
-_initialized = False
-_lock = asyncio.Lock()
-CHATBOT_USES_MESSAGES = False
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+
+DATA_DIR = Path(os.environ.get("ANVITHA_DATA", ROOT / "data"))
+rag = BrainRAG(config_path=str(ROOT / "config.json"), data_dir=str(DATA_DIR), env_path=str(ROOT / ".env"))
+app = FastAPI(title="ANVITHA", docs_url=None, redoc_url=None)
 
 
-async def _ensure_init() -> None:
-    global _initialized
-    if _initialized:
-        return
+class CachedStatic(StaticFiles):
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"  # revalidate with ETag: instant reloads, never stale
+        return response
+
+
+app.mount("/static", CachedStatic(directory=str(WEB)), name="static")
+
+
+@app.on_event("startup")
+async def _startup() -> None:
     await rag.initialize()
-    _initialized = True
+    if rag.llm is not None:
+        asyncio.create_task(rag.llm.warmup())
 
 
-def _format_choice(file_info: dict) -> str:
-    return (
-        f"{file_info['id']} | {file_info['filename']} "
-        f"(pages={file_info['total_pages']}, "
-        f"sentences={file_info['total_sentences']}, "
-        f"paragraphs={file_info['total_paragraphs']})"
-    )
+@app.exception_handler(LLMError)
+async def _llm_error(_: Request, exc: LLMError) -> JSONResponse:
+    return JSONResponse({"error": str(exc)}, status_code=502)
 
 
-def _parse_file_ids(choices: List[str]) -> List[int]:
-    file_ids: List[int] = []
-    for choice in choices or []:
+@app.exception_handler(ValueError)
+async def _value_error(_: Request, exc: ValueError) -> JSONResponse:
+    return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.exception_handler(FileNotFoundError)
+async def _not_found(_: Request, exc: FileNotFoundError) -> JSONResponse:
+    return JSONResponse({"error": f"Not found: {exc}"}, status_code=404)
+
+
+def ndjson(events: AsyncIterator[Dict[str, Any]]) -> StreamingResponse:
+    async def body() -> AsyncIterator[bytes]:
         try:
-            file_id = int(choice.split("|", 1)[0].strip())
-            file_ids.append(file_id)
-        except (ValueError, IndexError):
-            continue
-    return file_ids
+            async for event in events:
+                yield (json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8")
+        except (LLMError, ValueError) as exc:
+            yield (json.dumps({"type": "error", "error": str(exc)}) + "\n").encode("utf-8")
+        except Exception as exc:  # noqa: BLE001 - always end the stream with a readable error
+            yield (json.dumps({"type": "error", "error": f"Unexpected error: {exc}"}) + "\n").encode("utf-8")
+
+    return StreamingResponse(body(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-def _parse_session(choice: str) -> str:
-    if not choice:
-        return ""
-    return choice.split("|", 1)[0].strip()
+# ---------------------------------------------------------------------------
+# Pages
+# ---------------------------------------------------------------------------
 
 
-async def _get_file_choices() -> List[str]:
-    await _ensure_init()
-    return [_format_choice(info) for info in rag.list_files()]
+@app.get("/")
+async def index() -> FileResponse:
+    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
 
-async def _get_doc_type_choices() -> List[str]:
-    await _ensure_init()
-    types = sorted({f.get("doc_type") for f in rag.list_files() if f.get("doc_type")})
-    return types
-
-
-async def _get_session_choices() -> List[str]:
-    await _ensure_init()
-    sessions = rag.list_sessions()
-    return [f"{s['session_id']} | {s['name']}" for s in sessions]
-
-
-async def _get_topic_choices() -> List[str]:
-    await _ensure_init()
-    topics = rag.list_topics()
-    return [f"{t['id']} | {t['name']} (votes={t['votes']})" for t in topics]
-
-
-def _build_filters(
-    selected_files: List[str],
-    doc_types: List[str],
-    tags: str,
-    date_start: str,
-    date_end: str,
-    low_quality: bool,
-    outdated: bool,
-    primary_source: bool,
-) -> Dict[str, object]:
-    filters: Dict[str, object] = {}
-    file_ids = _parse_file_ids(selected_files)
-    if file_ids:
-        filters["file_ids"] = file_ids
-    if doc_types:
-        filters["doc_types"] = doc_types
-    if tags:
-        filters["tags"] = [t.strip() for t in tags.split(",") if t.strip()]
-    if date_start or date_end:
-        filters["date_range"] = (date_start or None, date_end or None)
-    flags = {}
-    if low_quality:
-        flags["low_quality"] = True
-    if outdated:
-        flags["outdated"] = True
-    if primary_source:
-        flags["primary_source"] = True
-    if flags:
-        filters["flags"] = flags
-    return filters
-
-
-def _append_user_turn(history: List[Any], message: str) -> List[Any]:
-    if CHATBOT_USES_MESSAGES:
-        return history + [{"role": "user", "content": message}, {"role": "assistant", "content": ""}]
-    return history + [(message, "")]
-
-
-def _update_last_answer(history: List[Any], answer: str) -> None:
-    if not history:
-        return
-    if CHATBOT_USES_MESSAGES:
-        history[-1] = {"role": "assistant", "content": answer}
-    else:
-        user = history[-1][0]
-        history[-1] = (user, answer)
-
-
-def _normalize_history(history: List[Any]) -> List[Any]:
-    if not history:
-        return []
-    if CHATBOT_USES_MESSAGES:
-        normalized: List[Any] = []
-        for item in history:
-            if isinstance(item, dict) and "role" in item and "content" in item:
-                normalized.append({"role": str(item["role"]), "content": str(item["content"])})
-            elif hasattr(item, "role") and hasattr(item, "content"):
-                normalized.append({"role": str(item.role), "content": str(item.content)})
-            elif isinstance(item, (list, tuple)) and len(item) == 2:
-                normalized.append({"role": "user", "content": str(item[0])})
-                normalized.append({"role": "assistant", "content": str(item[1])})
-        return normalized
-    # tuple format
-    tuples: List[Any] = []
-    for item in history:
-        if isinstance(item, (list, tuple)) and len(item) == 2:
-            tuples.append((str(item[0]), str(item[1])))
-        elif isinstance(item, dict) and "role" in item and "content" in item:
-            if item["role"] == "user":
-                tuples.append((str(item["content"]), ""))
-            elif item["role"] == "assistant" and tuples:
-                prev = tuples[-1][0]
-                tuples[-1] = (prev, str(item["content"]))
-    return tuples
-
-
-def _render_history(history: List[Any]) -> List[Any]:
-    if CHATBOT_USES_MESSAGES:
-        rendered: List[Any] = []
-        for item in history:
-            if isinstance(item, dict) and "role" in item and "content" in item:
-                rendered.append({"role": str(item["role"]), "content": str(item["content"])})
-            elif hasattr(item, "role") and hasattr(item, "content"):
-                rendered.append({"role": str(item.role), "content": str(item.content)})
-            elif isinstance(item, (list, tuple)) and len(item) == 2:
-                rendered.append({"role": "user", "content": str(item[0])})
-                rendered.append({"role": "assistant", "content": str(item[1])})
-        return rendered
-
-    tuples: List[Any] = []
-    for item in history:
-        if isinstance(item, (list, tuple)) and len(item) == 2:
-            tuples.append((str(item[0]), str(item[1])))
-        elif isinstance(item, dict) and "role" in item and "content" in item:
-            if item["role"] == "user":
-                tuples.append((str(item["content"]), ""))
-            elif item["role"] == "assistant":
-                if tuples:
-                    prev = tuples[-1][0]
-                    tuples[-1] = (prev, str(item["content"]))
-                else:
-                    tuples.append(("", str(item["content"])))
-        elif hasattr(item, "role") and hasattr(item, "content"):
-            if item.role == "user":
-                tuples.append((str(item.content), ""))
-            elif item.role == "assistant":
-                if tuples:
-                    prev = tuples[-1][0]
-                    tuples[-1] = (prev, str(item.content))
-                else:
-                    tuples.append(("", str(item.content)))
-    return tuples
-
-
-async def handle_query(
-    message: str,
-    chat_history: List[Any],
-    selected_files: List[str],
-    doc_types: List[str],
-    tags: str,
-    date_start: str,
-    date_end: str,
-    low_quality: bool,
-    outdated: bool,
-    primary_source: bool,
-    answer_style: str,
-    strict_mode: bool,
-    top_k: int,
-    weight_semantic: float,
-    weight_bm25: float,
-    weight_graph: float,
-    enable_graph: bool,
-) -> Tuple[List[Any], str, List[Dict[str, object]], Dict[str, object], object]:
-    if not message.strip():
-        import gradio as gr
-        yield _render_history(chat_history), "Please enter a question.", [], rag.last_debug, gr.update(visible=False)
-        return
-
-    async with _lock:
-        await _ensure_init()
-        rag.update_runtime_options(
-            {
-                "top_k_semantic": int(top_k),
-                "answer_style": answer_style,
-                "strict_mode": bool(strict_mode),
-                "enable_graph": bool(enable_graph),
-                "weights": {"semantic": weight_semantic, "bm25": weight_bm25, "graph": weight_graph},
-            }
-        )
-        filters = _build_filters(
-            selected_files,
-            doc_types,
-            tags,
-            date_start,
-            date_end,
-            low_quality,
-            outdated,
-            primary_source,
-        )
-        chat_history = _normalize_history(chat_history)
-        chat_history = _append_user_turn(chat_history, message)
-        status = "Working..."
-        import gradio as gr
-        yield _render_history(chat_history), status, [], rag.last_debug, gr.update(visible=True)
-
-        try:
-            answer = await rag.query(message, filters=filters)
-            sources = rag.get_last_sources()
-        except Exception as exc:
-            answer = f"Error: {exc}"
-            sources = []
-
-        _update_last_answer(chat_history, "")
-        for i in range(1, len(answer) + 1, 120):
-            _update_last_answer(chat_history, answer[:i])
-            yield _render_history(chat_history), "Streaming...", sources, rag.last_debug, gr.update(visible=True)
-        yield _render_history(chat_history), "Ready.", sources, rag.last_debug, gr.update(visible=False)
-        return
-
-
-async def handle_ingest(
-    files: List[str],
-    doc_type: str,
-    tags: str,
-    quality_score: float,
-    low_quality: bool,
-    outdated: bool,
-    primary_source: bool,
-) -> Tuple[str, object, object, object]:
-    if not files:
-        import gradio as gr
-        return "No files selected.", gr.update(), gr.update(), gr.update()
-    async with _lock:
-        await _ensure_init()
-        for path in files:
-            await rag.ingest_pdf(
-                path,
-                doc_type=doc_type or "pdf",
-                tags=tags or "",
-                quality_score=quality_score,
-                flags={
-                    "low_quality": low_quality,
-                    "outdated": outdated,
-                    "primary_source": primary_source,
-                },
-            )
-        choices = await _get_file_choices()
-        doc_type_choices = await _get_doc_type_choices()
-        import gradio as gr
-        return (
-            f"Ingested {len(files)} file(s).",
-            gr.update(choices=choices, value=[]),
-            gr.update(choices=choices, value=[]),
-            gr.update(choices=doc_type_choices),
-        )
-
-
-async def handle_refresh_files() -> Tuple[object, object, object]:
-    choices = await _get_file_choices()
-    doc_type_choices = await _get_doc_type_choices()
-    import gradio as gr
-    update_files = gr.update(choices=choices)
-    update_doc_types = gr.update(choices=doc_type_choices)
-    return update_files, update_files, update_doc_types
-
-
-async def handle_delete(selected_files: List[str]) -> Tuple[str, object, object]:
-    file_ids = _parse_file_ids(selected_files)
-    if not file_ids:
-        import gradio as gr
-        return "No files selected.", gr.update(), gr.update()
-    async with _lock:
-        await _ensure_init()
-        rag.delete_files(file_ids)
-        choices = await _get_file_choices()
-        doc_type_choices = await _get_doc_type_choices()
-        import gradio as gr
-        return (
-            f"Deleted {len(file_ids)} file(s).",
-            gr.update(choices=choices, value=[]),
-            gr.update(choices=choices, value=[]),
-        )
-
-
-async def handle_update_metadata(
-    selected_files: List[str],
-    doc_type: str,
-    tags: str,
-    quality_score: float,
-    low_quality: bool,
-    outdated: bool,
-    primary_source: bool,
-) -> str:
-    file_ids = _parse_file_ids(selected_files)
-    if not file_ids:
-        return "No files selected."
-    async with _lock:
-        await _ensure_init()
-        rag.update_file_metadata(
-            file_ids,
-            doc_type=doc_type or None,
-            tags=tags or None,
-            quality_score=quality_score,
-            flag_low_quality=low_quality,
-            flag_outdated=outdated,
-            flag_primary_source=primary_source,
-        )
-    return "Updated metadata."
-
-
-async def handle_refresh_sessions() -> object:
-    choices = await _get_session_choices()
-    import gradio as gr
-    return gr.update(choices=choices)
-
-
-async def handle_new_session(name: str) -> Tuple[str, object]:
-    async with _lock:
-        await _ensure_init()
-        rag.create_session(name or None)
-        choices = await _get_session_choices()
-        import gradio as gr
-        return "Session created.", gr.update(choices=choices)
-
-
-async def handle_select_session(choice: str) -> str:
-    session_id = _parse_session(choice)
-    if not session_id:
-        return "No session selected."
-    async with _lock:
-        await _ensure_init()
-        rag.set_session(session_id)
-    return "Session selected."
-
-
-async def handle_refresh_topics() -> object:
-    choices = await _get_topic_choices()
-    import gradio as gr
-    return gr.update(choices=choices)
-
-
-async def handle_vote_topic(choice: str, delta: int) -> str:
-    if not choice:
-        return "No topic selected."
-    topic_id = int(choice.split("|", 1)[0].strip())
-    async with _lock:
-        await _ensure_init()
-        rag.vote_topic(topic_id, delta)
-    return "Vote recorded."
-
-
-async def handle_refresh_models() -> Tuple[object, object, object, object]:
-    await _ensure_init()
-    models = rag.list_models()
-    import gradio as gr
-    return (
-        gr.update(choices=models),
-        gr.update(choices=models),
-        gr.update(choices=models),
-        gr.update(choices=models),
-    )
-
-
-async def handle_set_models(router: str, synthesizer: str, embedder: str, vision: str) -> str:
-    async with _lock:
-        await _ensure_init()
-        rag.set_models(router=router, synthesizer=synthesizer, embedder=embedder, vision=vision)
-    return "Models updated."
-
-
-def handle_positive() -> str:
-    rag.record_feedback(1.0)
-    return "Recorded positive feedback."
-
-
-def handle_negative() -> str:
-    rag.record_feedback(-1.0)
-    return "Recorded negative feedback."
-
-
-def _create_chatbot(gr):
-    global CHATBOT_USES_MESSAGES
-    chat = gr.Chatbot(label="Conversation", height=520)
-    data_model = getattr(chat, "data_model", None)
-    CHATBOT_USES_MESSAGES = getattr(data_model, "__name__", "") == "ChatbotDataMessages"
-    return chat
-
-
-def build_ui():
-    try:
-        import gradio as gr
-    except ModuleNotFoundError:
-        print("Gradio is not installed. Run: pip install -r requirements.txt")
-        sys.exit(1)
-
-    css = """
-    :root { --anvitha-font: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif; }
-    .gradio-container { font-family: var(--anvitha-font); font-size: 15px; }
-    h1, h2, h3 { letter-spacing: 0.2px; }
-    .anvitha-spinner { display: flex; align-items: center; gap: 10px; }
-    .anvitha-spinner .dot {
-        width: 12px; height: 12px; border-radius: 50%;
-        background: #f97316; animation: anvitha-pulse 0.9s infinite alternate;
+@app.get("/api/status")
+async def status() -> Dict[str, Any]:
+    return {
+        "llm": rag.llm.label if rag.llm else None,
+        "llm_provider": rag.config["llm"]["provider"],
+        "llm_model": rag.config["llm"]["model"],
+        "embedding": rag.embedder.label if rag.embedder else None,
+        "stats": rag.stats(),
+        "session_id": rag._ensure_session(),
     }
-    @keyframes anvitha-pulse { from { opacity: 0.4; transform: scale(0.9); } to { opacity: 1; transform: scale(1.1); } }
-    """
-
-    with gr.Blocks(title="ANVITHA RAG", css=css) as demo:
-        gr.Markdown("# ANVITHA RAG")
-        gr.Markdown("Local adaptive RAG with conversation memory and self-review.")
-
-        with gr.Tabs():
-            with gr.Tab("Chat"):
-                gr.Markdown("Upload PDFs in the Files tab, then ask questions here.")
-                with gr.Row():
-                    with gr.Column(scale=3):
-                        chat = _create_chatbot(gr)
-                        message = gr.Textbox(label="Your question")
-                        with gr.Row():
-                            send_btn = gr.Button("Send")
-                            positive_btn = gr.Button("Helpful")
-                            negative_btn = gr.Button("Unhelpful")
-                        status = gr.Textbox(label="Status", interactive=False)
-                        spinner = gr.HTML(
-                            "<div class='anvitha-spinner'><div class='dot'></div><div class='dot'></div><div class='dot'></div><span>Thinking...</span></div>",
-                            visible=False,
-                        )
-                    with gr.Column(scale=2):
-                        file_selector = gr.CheckboxGroup(label="Use these files (empty = all)")
-                        use_all_btn = gr.Button("Use all files")
-                        with gr.Accordion("Sources (optional)", open=False):
-                            sources = gr.Dataframe(
-                                headers=["file_id", "page_num", "chunk_id", "chunk_type", "score", "preview"],
-                                label="Sources",
-                                interactive=False,
-                            )
-                        with gr.Accordion("Debug (optional)", open=False):
-                            debug = gr.JSON(label="Debug")
 
 
-            with gr.Tab("Files"):
-                with gr.Row():
-                    upload_files = gr.File(label="PDF files", file_count="multiple", type="filepath")
-                    ingest_btn = gr.Button("Ingest")
-
-                file_selector_manage = gr.CheckboxGroup(label="Select files")
-                with gr.Row():
-                    delete_btn = gr.Button("Delete selected")
-                    refresh_files_btn = gr.Button("Refresh files")
-
-                gr.Markdown("### Metadata (optional)")
-                doc_type_input = gr.Dropdown(
-                    label="Doc type",
-                    choices=["", "report", "paper", "article", "book", "chapter", "slides", "notes", "policy", "manual", "other"],
-                    value="report",
-                    allow_custom_value=True,
-                )
-                tags_input = gr.Textbox(label="Tags (comma-separated)")
-                quality_score = gr.Slider(0.0, 1.0, value=0.5, step=0.05, label="Quality score")
-                low_quality_flag = gr.Checkbox(label="Low quality")
-                outdated_flag = gr.Checkbox(label="Outdated")
-                primary_source_flag = gr.Checkbox(label="Primary source")
-                update_meta_btn = gr.Button("Update metadata for selected files")
-                files_status = gr.Textbox(label="Status", interactive=False)
+# ---------------------------------------------------------------------------
+# Chat
+# ---------------------------------------------------------------------------
 
 
-            with gr.Tab("Advanced"):
-                with gr.Accordion("Filters", open=False):
-                    doc_types = gr.CheckboxGroup(label="Doc types")
-                    tags = gr.Textbox(label="Tags (comma-separated)")
-                    date_start = gr.Textbox(label="Start date (YYYY-MM-DD)")
-                    date_end = gr.Textbox(label="End date (YYYY-MM-DD)")
-                    low_quality = gr.Checkbox(label="Low quality only")
-                    outdated = gr.Checkbox(label="Outdated only")
-                    primary_source = gr.Checkbox(label="Primary source only")
-
-                with gr.Accordion("Answer Controls", open=False):
-                    answer_style = gr.Dropdown(
-                        choices=[
-                            "concise",
-                            "step-by-step",
-                            "bullet-summary",
-                            "full-explanation",
-                            "detailed",
-                            "easy-to-follow",
-                        ],
-                        value="concise",
-                        label="Answer style",
-                    )
-                    strict_mode = gr.Checkbox(value=True, label="Strict grounding")
-                    enable_graph = gr.Checkbox(value=False, label="Enable graph retrieval")
-                    top_k = gr.Slider(1, 20, value=10, step=1, label="Top-K chunks")
-                    weight_semantic = gr.Slider(0.0, 1.0, value=0.6, step=0.05, label="Semantic weight")
-                    weight_bm25 = gr.Slider(0.0, 1.0, value=0.25, step=0.05, label="BM25 weight")
-                    weight_graph = gr.Slider(0.0, 1.0, value=0.15, step=0.05, label="Graph weight")
-
-                with gr.Accordion("Sessions", open=False):
-                    session_selector = gr.Dropdown(label="Session")
-                    refresh_sessions_btn = gr.Button("Refresh sessions")
-                    session_name = gr.Textbox(label="New session name")
-                    new_session_btn = gr.Button("Create session")
-                    select_session_btn = gr.Button("Select session")
-                    session_status = gr.Textbox(label="Status", interactive=False)
+@app.post("/api/chat")
+async def chat(payload: Dict[str, Any]) -> StreamingResponse:
+    question = str(payload.get("question", "")).strip()
+    if not question:
+        raise HTTPException(400, "Ask a question first.")
+    return ndjson(rag.ask(question, session_id=payload.get("session_id"), style=payload.get("style")))
 
 
-                with gr.Accordion("Topics", open=False):
-                    topic_selector = gr.Dropdown(label="Topic")
-                    refresh_topics_btn = gr.Button("Refresh topics")
-                    vote_up_btn = gr.Button("Upvote topic")
-                    vote_down_btn = gr.Button("Downvote topic")
-                    topic_status = gr.Textbox(label="Status", interactive=False)
-                    vote_up_delta = gr.State(1)
-                    vote_down_delta = gr.State(-1)
+@app.post("/api/feedback")
+async def feedback(payload: Dict[str, Any]) -> Dict[str, Any]:
+    rag.record_feedback(int(payload["conversation_id"]), float(payload["score"]))
+    return {"ok": True}
 
 
-                with gr.Accordion("Models", open=False):
-                    router_model = gr.Dropdown(label="Router model")
-                    synthesizer_model = gr.Dropdown(label="Synthesizer model")
-                    embedder_model = gr.Dropdown(label="Embedder model")
-                    vision_model = gr.Dropdown(label="Vision model")
-                    refresh_models_btn = gr.Button("Refresh local models")
-                    set_models_btn = gr.Button("Apply models")
-                    models_status = gr.Textbox(label="Status", interactive=False)
+@app.get("/api/sessions")
+async def sessions() -> List[Dict[str, Any]]:
+    return rag.list_sessions()
 
 
-        send_btn.click(
-            handle_query,
-            inputs=[
-                message,
-                chat,
-                file_selector,
-                doc_types,
-                tags,
-                date_start,
-                date_end,
-                low_quality,
-                outdated,
-                primary_source,
-                answer_style,
-                strict_mode,
-                top_k,
-                weight_semantic,
-                weight_bm25,
-                weight_graph,
-                enable_graph,
-            ],
-            outputs=[chat, status, sources, debug, spinner],
-        )
-        positive_btn.click(handle_positive, outputs=[status])
-        negative_btn.click(handle_negative, outputs=[status])
-
-        use_all_btn.click(lambda: [], outputs=[file_selector])
-
-        ingest_btn.click(
-            handle_ingest,
-            inputs=[
-                upload_files,
-                doc_type_input,
-                tags_input,
-                quality_score,
-                low_quality_flag,
-                outdated_flag,
-                primary_source_flag,
-            ],
-            outputs=[files_status, file_selector_manage, file_selector, doc_types],
-        )
-        refresh_files_btn.click(handle_refresh_files, outputs=[file_selector_manage, file_selector, doc_types])
-        delete_btn.click(handle_delete, inputs=[file_selector_manage], outputs=[files_status, file_selector_manage, file_selector])
-        update_meta_btn.click(
-            handle_update_metadata,
-            inputs=[
-                file_selector_manage,
-                doc_type_input,
-                tags_input,
-                quality_score,
-                low_quality_flag,
-                outdated_flag,
-                primary_source_flag,
-            ],
-            outputs=[files_status],
-        )
-
-        refresh_sessions_btn.click(handle_refresh_sessions, outputs=[session_selector])
-        new_session_btn.click(handle_new_session, inputs=[session_name], outputs=[session_status, session_selector])
-        select_session_btn.click(handle_select_session, inputs=[session_selector], outputs=[session_status])
-
-        refresh_topics_btn.click(handle_refresh_topics, outputs=[topic_selector])
-        vote_up_btn.click(handle_vote_topic, inputs=[topic_selector, vote_up_delta], outputs=[topic_status])
-        vote_down_btn.click(handle_vote_topic, inputs=[topic_selector, vote_down_delta], outputs=[topic_status])
-
-        refresh_models_btn.click(handle_refresh_models, outputs=[router_model, synthesizer_model, embedder_model, vision_model])
-        set_models_btn.click(handle_set_models, inputs=[router_model, synthesizer_model, embedder_model, vision_model], outputs=[models_status])
-
-        demo.load(handle_refresh_files, outputs=[file_selector_manage, file_selector, doc_types])
-        demo.load(handle_refresh_sessions, outputs=[session_selector])
-        demo.load(handle_refresh_topics, outputs=[topic_selector])
-        demo.load(handle_refresh_models, outputs=[router_model, synthesizer_model, embedder_model, vision_model])
-
-    return demo
+@app.post("/api/sessions")
+async def new_session(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    sid = rag.create_session((payload or {}).get("name"))
+    return {"session_id": sid}
 
 
-def _start_server(port: int, share: bool, block: bool, inbrowser: bool) -> None:
-    demo = build_ui()
-    demo.launch(
-        server_port=port,
-        share=share,
-        inbrowser=inbrowser,
-        prevent_thread_lock=not block,
-    )
+@app.patch("/api/sessions/{sid}")
+async def rename_session(sid: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+    rag.rename_session(sid, str(payload.get("name", "")))
+    return {"ok": True}
+
+
+@app.delete("/api/sessions/{sid}")
+async def delete_session(sid: str) -> Dict[str, Any]:
+    rag.delete_session(sid)
+    return {"ok": True}
+
+
+@app.get("/api/sessions/{sid}/messages")
+async def session_messages(sid: str) -> List[Dict[str, Any]]:
+    return rag.get_history(sid, limit=200)
+
+
+# ---------------------------------------------------------------------------
+# Files
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/files")
+async def files() -> List[Dict[str, Any]]:
+    return rag.list_files()
+
+
+@app.post("/api/files")
+async def upload(files: List[UploadFile] = File(...)) -> StreamingResponse:
+    tmpdir = Path(tempfile.mkdtemp(prefix="anvitha_"))
+    saved = []
+    for f in files:
+        name = Path(f.filename or "document").name
+        if Path(name).suffix.lower() not in SUPPORTED_EXTENSIONS:
+            continue
+        dest = tmpdir / name
+        with dest.open("wb") as out:
+            shutil.copyfileobj(f.file, out)
+        saved.append((dest, name))
+
+    async def events() -> AsyncIterator[Dict[str, Any]]:
+        if not saved:
+            yield {"type": "error", "error": "No supported files. Use PDF, TXT or MD."}
+            return
+        try:
+            for i, (path, name) in enumerate(saved, start=1):
+                queue: asyncio.Queue = asyncio.Queue()
+
+                def progress(e: Dict[str, Any], _n=name, _i=i) -> None:
+                    queue.put_nowait({"type": "progress", "file": _n, "index": _i, "count": len(saved), **e})
+
+                task = asyncio.create_task(rag.ingest(str(path), display_name=name, progress=progress))
+                while not task.done() or not queue.empty():
+                    try:
+                        yield await asyncio.wait_for(queue.get(), timeout=0.5)
+                    except asyncio.TimeoutError:
+                        continue
+                exc = task.exception()
+                if exc:
+                    yield {"type": "error", "file": name, "error": str(exc)}
+            yield {"type": "finished", "stats": rag.stats()}
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    return ndjson(events())
+
+
+@app.post("/api/files/{file_id}/build")
+async def rebuild(file_id: int) -> StreamingResponse:
+    async def events() -> AsyncIterator[Dict[str, Any]]:
+        queue: asyncio.Queue = asyncio.Queue()
+        task = asyncio.create_task(rag.build_vault_for_file(
+            file_id, progress=lambda e: queue.put_nowait({"type": "progress", **e})))
+        while not task.done() or not queue.empty():
+            try:
+                yield await asyncio.wait_for(queue.get(), timeout=0.5)
+            except asyncio.TimeoutError:
+                continue
+        if task.exception():
+            yield {"type": "error", "error": str(task.exception())}
+        yield {"type": "finished", "stats": rag.stats()}
+
+    return ndjson(events())
+
+
+@app.delete("/api/files/{file_id}")
+async def delete_file(file_id: int) -> Dict[str, Any]:
+    return await rag.delete_file(file_id)
+
+
+@app.get("/api/originals/{name}")
+async def original(name: str) -> FileResponse:
+    path = rag.original_path(name)
+    return FileResponse(path, headers={"Content-Disposition": f'inline; filename="{path.name}"'})
+
+
+# ---------------------------------------------------------------------------
+# Vault
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/vault/topics")
+async def topics() -> Dict[str, Any]:
+    await rag.refresh_vault()
+    return {"topics": rag.list_topics(), "sources": rag.list_sources(), "stats": rag.stats()}
+
+
+@app.get("/api/vault/note")
+async def note(path: str) -> Dict[str, Any]:
+    return rag.get_note(path)
+
+
+@app.put("/api/vault/note")
+async def save_note(payload: Dict[str, Any]) -> Dict[str, Any]:
+    return await rag.save_note(str(payload["path"]), str(payload["content"]))
+
+
+@app.get("/api/vault/resolve")
+async def resolve(target: str) -> Dict[str, Any]:
+    return {"path": rag.resolve_link(target)}
+
+
+@app.get("/api/vault/graph")
+async def graph() -> Dict[str, Any]:
+    return rag.graph()
+
+
+@app.get("/api/vault/log")
+async def log() -> List[Dict[str, Any]]:
+    return rag.log_entries()
+
+
+# ---------------------------------------------------------------------------
+# Settings
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/settings")
+async def get_settings() -> Dict[str, Any]:
+    return rag.settings()
+
+
+@app.put("/api/settings")
+async def put_settings(payload: Dict[str, Any]) -> Dict[str, Any]:
+    return await rag.update_settings(payload)
+
+
+@app.post("/api/settings/key")
+async def put_key(payload: Dict[str, Any]) -> Dict[str, Any]:
+    rag.save_api_key(str(payload["provider"]), str(payload["key"]))
+    return rag.settings()
+
+
+@app.get("/api/providers/{provider}/models")
+async def provider_models(provider: str, base_url: str = "") -> Dict[str, Any]:
+    try:
+        return {"models": await rag.provider_models(provider, base_url)}
+    except LLMError as exc:
+        return {"models": [], "error": str(exc)}
+
+
+@app.get("/api/health")
+async def health() -> Dict[str, Any]:
+    return await rag.health()
+
+
+@app.post("/api/settings/test")
+async def test_settings() -> Dict[str, Any]:
+    return await rag.test_connection()
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+
+def serve(host: str, port: int, open_browser: bool) -> None:
+    import uvicorn
+
+    url = f"http://{host}:{port}"
+    if open_browser:
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    print(f"ANVITHA running at {url}  (Ctrl+C to stop)")
+    uvicorn.run(app, host=host, port=port, log_level="warning")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run ANVITHA RAG UI.")
-    parser.add_argument("--desktop", action="store_true", help="Open in a desktop window (pywebview)")
+    parser = argparse.ArgumentParser(description="ANVITHA: a local knowledge vault you can chat with.")
+    parser.add_argument("--port", type=int, default=int(rag.config["server"]["port"]))
+    parser.add_argument("--host", default=rag.config["server"]["host"])
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--desktop", action="store_true", help="open in a native window (pywebview)")
     args = parser.parse_args()
-
-    ui_cfg = rag.config.get("ui", {})
-    port = int(ui_cfg.get("port", 7860))
-    share = bool(ui_cfg.get("share", False))
 
     if args.desktop:
         try:
             import webview
         except ModuleNotFoundError:
-            print("pywebview is not installed. Run: pip install pywebview")
-            sys.exit(1)
-
-        thread = threading.Thread(target=_start_server, args=(port, share, False, False), daemon=True)
-        thread.start()
-
-        url = f"http://127.0.0.1:{port}"
-        for _ in range(30):
-            time.sleep(0.2)
-
-        webview.create_window("ANVITHA RAG", url, width=1200, height=800)
+            raise SystemExit("pywebview is not installed. Run: pip install pywebview")
+        threading.Thread(target=serve, args=(args.host, args.port, False), daemon=True).start()
+        time.sleep(1.0)
+        webview.create_window("ANVITHA", f"http://{args.host}:{args.port}", width=1280, height=820)
         webview.start()
         return
-
-    _start_server(port, share, True, not share)
+    serve(args.host, args.port, open_browser=not args.no_browser and rag.config["server"]["open_browser"])
 
 
 if __name__ == "__main__":
