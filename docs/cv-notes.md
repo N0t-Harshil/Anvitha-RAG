@@ -1,28 +1,39 @@
 # ANVITHA: notes for a CV
 
-Every number here comes from the measured runs in the README (one laptop, 2026-11-04). Adjust the wording to your own role in the project.
+Numbers come from the measured runs in the README (one laptop, 2026-12-31). Adjust the wording to your own role.
 
 ## One-line description
 
-ANVITHA: a local-first document assistant that turns PDFs and notes into a linked Markdown knowledge vault and answers questions only from it, with page-level citations and code-level checking of every answer.
+ANVITHA: a local-first Windows app in Rust that turns PDFs, Office files and notes into a linked Markdown
+knowledge vault and answers questions only from it, with page-level citations and code-level checking.
 
 ## Bullet points (pick 3–5)
 
-- Built a document-to-knowledge-vault pipeline in Python (FastAPI, SQLite, NumPy, BM25) that splits files into topic notes, merges the same topic across files, and records every change in an append-only Markdown log.
-- Designed grounding checks that run in code rather than relying on the prompt: facts are kept only if their words and numbers appear in the source section, and answer sentences and clauses are cut unless a vault fact supports them.
-- Added a relevance gate in front of the model, so unrelated questions were refused in under 0.3 s without a model call (4 of 4 in testing), while 8 of 8 in-scope questions were answered.
-- Achieved a median 4.4 s to first word and 7.4 s per full answer on a laptop CPU (i5-1135G7, no GPU) with a 0.8B-parameter local model.
-- Implemented two-level retrieval (note and individual fact embeddings, plus BM25 and feedback weights) after finding that facts filed under the wrong topic made notes hard to find.
-- Wrote a provider layer supporting 12 LLM providers (Ollama, OpenAI, Anthropic, Gemini, OpenRouter, Groq, DeepSeek, Mistral, Together, xAI, LM Studio, custom OpenAI-compatible), with answer and embedding models chosen independently.
-- Built a dependency-free web front end (about 100 KB, no framework) with streaming answers, citation drill-down to the original PDF page, a canvas graph view of the vault, a Ctrl+K search palette, and dark, light and phone layouts.
-- Covered the pipeline with 26 pytest tests using a scripted fake model (about 1.5 s, no model server needed).
+- Rebuilt a Python document assistant as a Rust and Tauri desktop app: engine memory fell from 60 MB to
+  9.5 MB idle and start-up from 1.8 s to 0.06 s, with no web server or open port.
+- Wrote readers for PDF (including multi-column research layouts), DOCX, XLSX, CSV, PPTX and LaTeX, each
+  keeping the page, slide or row a fact came from.
+- Designed grounding checks that run in code rather than in the prompt: facts are kept only if their words and
+  numbers appear in the source, and unsupported answer clauses are removed.
+- Built cross-document linking where every connection between topics quotes the fact behind it and links to the
+  original page.
+- Refused all unrelated test questions in about 0.05 s without calling the model (4 of 4 in each of three runs).
+- Wrote one provider layer for 25 local and cloud LLM providers, with answer and embedding models chosen
+  independently.
+- Covered the engine with 34 tests using a scripted fake model (no model server needed).
+
+- Benchmarked against chunk and hybrid RAG: all 23 covered questions answered and no invented numbers, but
+  worse than both on near-miss questions (14 of 20 answered against 2), which is the next thing to fix.
 
 ## Skills shown
 
-Python, FastAPI, SQLite, retrieval (embeddings, BM25, hybrid ranking), LLM integration (Ollama, OpenAI-compatible APIs, Anthropic SDK), structured JSON output, hallucination mitigation, PDF processing, streaming APIs (NDJSON), vanilla JavaScript, Canvas, CSS theming, responsive design, accessibility basics, pytest.
+Rust, Tauri, SQLite, retrieval (embeddings, BM25, hybrid ranking), LLM integration, structured output,
+hallucination mitigation, document parsing (PDF, OOXML, LaTeX), JavaScript, CSS design systems, benchmarking.
 
 ## Things to be ready to talk about
 
-- Why the model was not allowed to choose notes by default (it picked worse than the score ranking in testing), and how the top-scored note is always kept.
-- Why checking answers in code catches invented facts but not every wrong combination of real words (see "Known limitations" in the README).
-- The bugs found by testing against a real small model, listed under "Engineering highlights" in the README.
+- Why the desktop window costs more memory than the engine, and what turning off GPU drawing saved (about 108 MB
+  to 74 MB).
+- Why checking words and numbers catches invented facts but not every bad combination of true ones.
+- Why accuracy did not change with the rewrite: it depends on the model, not the language.
+- Which providers were actually exercised (Ollama only).

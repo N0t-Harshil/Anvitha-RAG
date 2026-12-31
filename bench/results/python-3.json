@@ -1,0 +1,127 @@
+{
+ "startup_s": 1.0541746000526473,
+ "idle_mb": 59.7,
+ "ingest": {
+  "home-solar-guide.pdf": {
+   "s": 64.81370779999997,
+   "topics": 4,
+   "facts": 19,
+   "dropped": 0
+  },
+  "renewable-policy-brief.pdf": {
+   "s": 75.94380520004779,
+   "topics": 5,
+   "facts": 15,
+   "dropped": 0
+  },
+  "wind-power-notes.md": {
+   "s": 27.363974799984135,
+   "topics": 2,
+   "facts": 6,
+   "dropped": 1
+  }
+ },
+ "peak_mb": 91.4,
+ "ollama_mb": {
+  "qwen3.5:0.8b": 602,
+  "nomic-embed-text:latest": 371
+ },
+ "answers": [
+  {
+   "q": "How long do inverters last?",
+   "covered": true,
+   "ok": true,
+   "first_s": 5.666749100026209,
+   "total_s": 11.029556900030002,
+   "answer": "Inverters typically need replacing after 10 to 15 years due to aging and wear [1].\nSolar panels themselves have no moving parts and require little maintenance, though they also eventually need replacement [2].\nThe lifespan of solar panels is shorter than that of inverters [3]."
+  },
+  {
+   "q": "What is net metering?",
+   "covered": true,
+   "ok": true,
+   "first_s": 2.996307800000068,
+   "total_s": 6.2359138000174426,
+   "answer": "Net metering allows households with solar panels to send surplus electricity to the grid, receiving a credit on their bill equal to the retail price of that exported power [1]. This mechanism effectively runs backwards when the panels produce more than the home's actual usage [1]."
+  },
+  {
+   "q": "How efficient are monocrystalline panels?",
+   "covered": true,
+   "ok": true,
+   "first_s": 3.672094899986405,
+   "total_s": 10.443488500022795,
+   "answer": "Monocrystalline silicon panels typically achieve an efficiency range of 20 to 23 percent, which is higher than polycrystalline panels that usually reach 15 to 17 percent [1]. This performance varies based on temperature, with output falling by approximately 0.4 percent for every degree Celsius above 25 degrees [1]. Additionally, shading even a single cell can significantly lower the overall output of a string of panels unless the system uses optimizers or microinverters [1]."
+  },
+  {
+   "q": "How much energy does a typical home battery store?",
+   "covered": true,
+   "ok": true,
+   "first_s": 5.222300000023097,
+   "total_s": 7.589183200034313,
+   "answer": "A typical home battery stores between 10 and 15 kilowatt-hours of energy, with lithium iron phosphate batteries being less likely to overheat than other lithium-ion types [1][2]."
+  },
+  {
+   "q": "How long do feed-in tariff contracts last?",
+   "covered": true,
+   "ok": true,
+   "first_s": 2.973855900054332,
+   "total_s": 5.822616900026333,
+   "answer": "According to the provided text, feed-in tariff contracts typically last 20 years, offering investors a predictable income [1]."
+  },
+  {
+   "q": "At what wind speed do turbines start producing power?",
+   "covered": true,
+   "ok": true,
+   "first_s": 4.017154499946628,
+   "total_s": 7.844227599969599,
+   "answer": "Turbines begin generating electricity when the air moves at approximately 3 to 4 metres per second [1]. Modern designs typically feature three blades [1][1]. Offshore installations are generally larger and more expensive than onshore ones due to stronger winds [1]."
+  },
+  {
+   "q": "How does heat affect solar panel output?",
+   "covered": true,
+   "ok": true,
+   "first_s": 5.398887199989986,
+   "total_s": 9.547219200001564,
+   "answer": "Solar panel efficiency drops by approximately 0.4 percent for every degree Celsius above 25 degrees, meaning hotter panels produce less electricity [1]. Additionally, shading even one cell can significantly lower the output of a whole string of panels unless the system uses optimizers or microinverters [1]. Dust and shade also reduce the overall power generation from these cells [1]."
+  },
+  {
+   "q": "What is the federal solar tax credit in the United States?",
+   "covered": true,
+   "ok": true,
+   "first_s": 3.5627728000399657,
+   "total_s": 6.873946000006981,
+   "answer": "The federal solar tax credit allows owners to deduct 30 percent of the installation cost from their taxes [1]. Solar panels are made of photovoltaic cells, usually built from silicon [1]. Subsidies have helped drive the cost down by more than 80 percent since 2010 [1]."
+  },
+  {
+   "q": "What is the capital of France?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.3450456999707967,
+   "total_s": 0.34507869998924434,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "Who won the 2018 World Cup?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.08131259999936447,
+   "total_s": 0.08134839998092502,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "How do I bake sourdough bread?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.06785160000436008,
+   "total_s": 0.06788070005131885,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "What is the boiling point of mercury?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.06668450002325699,
+   "total_s": 0.06671839999035001,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  }
+ ]
+}

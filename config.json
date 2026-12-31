@@ -21,6 +21,7 @@
     "min_fact_support": 0.6,
     "merge_threshold": 0.86,
     "link_threshold": 0.72,
+    "fact_link_threshold": 0.86,
     "max_related": 8
   },
   "answer": {

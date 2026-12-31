@@ -1,0 +1,20 @@
+[package]
+name = "anvitha-app"
+version = "2.0.0"
+edition = "2021"
+
+[[bin]]
+name = "anvitha"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anvitha-core = { path = "../core" }
+# custom-protocol: serve the bundled screen files, so a plain `cargo build` gives a working app.
+tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-opener = "2"
+percent-encoding = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["sync"] }

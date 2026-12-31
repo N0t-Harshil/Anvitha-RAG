@@ -1,0 +1,127 @@
+{
+    "startup_s":  0.0638666,
+    "ingest":  {
+                   "home-solar-guide.pdf":  {
+                                                "s":  57.145793,
+                                                "topics":  6,
+                                                "facts":  30,
+                                                "dropped":  0
+                                            },
+                   "renewable-policy-brief.pdf":  {
+                                                      "s":  34.9974713,
+                                                      "topics":  5,
+                                                      "facts":  16,
+                                                      "dropped":  0
+                                                  },
+                   "wind-power-notes.md":  {
+                                               "s":  18.3476001,
+                                               "topics":  2,
+                                               "facts":  8,
+                                               "dropped":  0
+                                           }
+               },
+    "answers":  [
+                    {
+                        "q":  "How long do inverters last?",
+                        "covered":  true,
+                        "ok":  true,
+                        "first_s":  6.2794472,
+                        "total_s":  9.5377381,
+                        "answer":  "Inverters typically need replacing after 10 to 15 years, which is sooner than the panels themselves [1]. Lithium iron phosphate batteries used in home storage also last longer than other lithium-ion types and are less likely to overheat [1]."
+                    },
+                    {
+                        "q":  "What is net metering?",
+                        "covered":  true,
+                        "ok":  true,
+                        "first_s":  2.3336776,
+                        "total_s":  5.2679861,
+                        "answer":  "Net metering allows households with solar panels to send excess electricity back to the grid, where it generates credits that offset their usage [1]. This system typically results in a credit equal to the retail price of electricity for exported power [1]. The meter effectively runs backwards when the panels produce more than the home uses [1]."
+                    },
+                    {
+                        "q":  "How efficient are monocrystalline panels?",
+                        "covered":  true,
+                        "ok":  true,
+                        "first_s":  5.3016172,
+                        "total_s":  9.533007,
+                        "answer":  "Monocrystalline silicon panels typically reach 20 to 23 percent efficiency [1]. While polycrystalline panels usually reach a lower range of 15 to 17 percent [1], the monocrystalline option offers significantly more power output under full sunlight conditions [1]."
+                    },
+                    {
+                        "q":  "How much energy does a typical home battery store?",
+                        "covered":  true,
+                        "ok":  true,
+                        "first_s":  4.1783363,
+                        "total_s":  5.0219762,
+                        "answer":  "A typical home battery stores between 10 and 15 kilowatt-hours of energy [1]."
+                    },
+                    {
+                        "q":  "How long do feed-in tariff contracts last?",
+                        "covered":  true,
+                        "ok":  true,
+                        "first_s":  2.1036138,
+                        "total_s":  3.1747009,
+                        "answer":  "According to the provided source excerpts, feed-in tariff contracts typically last 20 years, offering investors a predictable income [1]."
+                    },
+                    {
+                        "q":  "At what wind speed do turbines start producing power?",
+                        "covered":  true,
+                        "ok":  true,
+                        "first_s":  2.6827074,
+                        "total_s":  7.1706383,
+                        "answer":  "Turbines begin generating electricity when the air moves through them at approximately 3 to 4 metres per second [1].\nThe maximum safe operating speed for these machines is about 25 metres per second, after which they must shut down to prevent structural damage [1]."
+                    },
+                    {
+                        "q":  "How does heat affect solar panel output?",
+                        "covered":  true,
+                        "ok":  true,
+                        "first_s":  3.4785417,
+                        "total_s":  6.1438588,
+                        "answer":  "Heat significantly reduces solar panel efficiency by lowering output power, with an average reduction of approximately 0.4 percent for every degree Celsius above 25 degrees [1]. Additionally, shading even one cell can lower the overall output of a string of panels unless optimizers or microinverters are used [1]."
+                    },
+                    {
+                        "q":  "What is the federal solar tax credit in the United States?",
+                        "covered":  true,
+                        "ok":  true,
+                        "first_s":  2.6085672,
+                        "total_s":  4.9511088,
+                        "answer":  "The federal solar tax credit allows owners to deduct 30 percent of the installation cost from their taxes [1]. Solar panels are made of photovoltaic cells, usually built from silicon, and subsidies have helped drive their cost down by more than 80 percent since 2010 [1]."
+                    },
+                    {
+                        "q":  "What is the capital of France?",
+                        "covered":  false,
+                        "ok":  true,
+                        "first_s":  0.0559787,
+                        "total_s":  0.0560259,
+                        "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
+                    },
+                    {
+                        "q":  "Who won the 2018 World Cup?",
+                        "covered":  false,
+                        "ok":  true,
+                        "first_s":  0.0615954,
+                        "total_s":  0.0616503,
+                        "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
+                    },
+                    {
+                        "q":  "How do I bake sourdough bread?",
+                        "covered":  false,
+                        "ok":  true,
+                        "first_s":  0.0623076,
+                        "total_s":  0.0623622,
+                        "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
+                    },
+                    {
+                        "q":  "What is the boiling point of mercury?",
+                        "covered":  false,
+                        "ok":  true,
+                        "first_s":  0.0578027,
+                        "total_s":  0.0578511,
+                        "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
+                    }
+                ],
+    "idle_mb":  9.5,
+    "peak_mb":  18.1,
+    "ollama_mb":  {
+                      "qwen3.5:0.8b":  533,
+                      "nomic-embed-text:latest":  371
+                  }
+}

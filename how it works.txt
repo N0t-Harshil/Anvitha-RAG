@@ -1,17 +1,20 @@
 ANVITHA: how it works
 
-The full explanation, with diagrams, examples and measured numbers, is in README.md
-(section "How it works"). The design notes are in docs/design/vault-design.md.
+The full explanation, with diagrams and measured numbers, is in README.md (section "How it works").
+The design notes are in docs/design/vault-design.md, and the look is described in DESIGN.md.
 
 In short:
 
 1. Adding a file
    - The original is copied unchanged to data/vault/originals/.
-   - Text is extracted per page, cleaned, and split into sections of about 400 words.
+   - It is read into numbered pages: PDF pages (columns in reading order, reference list left out),
+     slides, spreadsheet rows with their column headers, or parts of a Word, LaTeX or text file.
+   - The text is split into sections of about 400 words, and each section is saved as its own .md file.
    - The model lists the topics and facts in each section (as JSON).
    - Code keeps only facts whose words and numbers appear in that section, and records each fact's page.
    - Topics already in the vault (same title, alias, or very similar meaning) are merged; others become new notes.
-   - Notes are linked, summaries refreshed, and index.md and log.md updated.
+   - Related notes are linked, each link quoting the fact that connects them, with its source.
+   - Summaries are refreshed, and index.md, connections.md (what your files share) and log.md updated.
 
 2. Asking a question
    - Topic notes are scored by meaning (the note and each of its facts) and by keywords.
@@ -21,4 +24,4 @@ In short:
 
 3. Changes
    - Every change is written to data/vault/log.md with time, who made it, and lines added or removed.
-   - Edits made in Obsidian or another editor are detected and logged on the next start.
+   - Edits made in Obsidian or another editor are detected and logged.

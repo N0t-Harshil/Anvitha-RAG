@@ -7,3 +7,6 @@ __pycache__/
 .playwright-mcp/
 venv/
 .venv/
+/target/
+/vendor/
+/app/gen/

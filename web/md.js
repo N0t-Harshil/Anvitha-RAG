@@ -2,7 +2,7 @@
    [[wikilinks]] (topics) and [[file.pdf#page=4|label]] (citations to originals). */
 (function () {
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const ORIGINAL = /\.(pdf|txt|md|markdown)$/i;
+  const ORIGINAL = /\.(pdf|docx|xlsx|xls|ods|csv|pptx|tex|txt|md|markdown)$/i;
 
   function inline(text, opts) {
     let s = esc(text);

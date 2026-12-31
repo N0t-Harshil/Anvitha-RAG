@@ -107,7 +107,7 @@
         if (n === focus) { ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = 1; }
         const showLabel = n === focus || (lit && lit.has(n.id)) || (query && matches(n)) || view.k > 1.15 || n.type === "source" || (n.size || 0) >= 6 || nodes.length < 40;
         if (showLabel) {
-          ctx.font = `${n.type === "source" ? 600 : 400} 12.5px Bahnschrift, "Segoe UI", sans-serif`;
+          ctx.font = `${n.type === "source" ? 600 : 400} 12px "Overpass Mono", monospace`;
           ctx.fillStyle = n === focus ? ink : n.type === "source" ? amber : ink3;
           ctx.fillText(n.type === "source" ? n.id.replace(/^Source - /, "") : n.id, x + r + 5, y + 4);
         }

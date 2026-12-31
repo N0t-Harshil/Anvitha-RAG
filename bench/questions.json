@@ -1,0 +1,18 @@
+{
+  "covered": [
+    ["How long do inverters last?", ["10", "15"]],
+    ["What is net metering?", ["credit"]],
+    ["How efficient are monocrystalline panels?", ["20", "23"]],
+    ["How much energy does a typical home battery store?", ["10", "15"]],
+    ["How long do feed-in tariff contracts last?", ["20"]],
+    ["At what wind speed do turbines start producing power?", ["3"]],
+    ["How does heat affect solar panel output?", ["0.4"]],
+    ["What is the federal solar tax credit in the United States?", ["30"]]
+  ],
+  "uncovered": [
+    "What is the capital of France?",
+    "Who won the 2018 World Cup?",
+    "How do I bake sourdough bread?",
+    "What is the boiling point of mercury?"
+  ]
+}

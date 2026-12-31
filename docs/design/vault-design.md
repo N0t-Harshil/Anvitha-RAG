@@ -1,61 +1,77 @@
-# ANVITHA Vault: design
-
-Date: 2026-11-04
+# ANVITHA vault: design
 
 ## Goal
 
-Ingesting a file no longer produces a pile of anonymous sentence vectors. Instead it builds a **vault**: a folder of linked Markdown notes, one per topic, merged across every file the user adds. Answers are built only from that vault, and every fact traces back to a page of an original file.
+Ingesting a file builds a **vault**: a folder of linked Markdown notes, one per topic, merged across every
+file the user adds. Answers are built only from that vault, and every fact traces back to a page, slide,
+sheet row or part of an original file.
 
-## Decisions (from the user)
+## Decisions
 
 - Original files are kept unchanged in `vault/originals/`.
-- One topic note per topic. When two files cover the same topic, their facts merge into one note and each fact keeps its own citations.
-- `log.md` sits at the centre of the vault and records every change: when, who (system + model, or user), and what was added or removed.
-- Answers come **only** from the vault. There is no vector-search fallback and no fallback model.
-- The default model is the smallest one installed (`qwen3.5:0.8b`), and other providers can be selected (Ollama, LM Studio, OpenAI, Anthropic, Gemini, OpenRouter, Groq, DeepSeek, Mistral, Together, xAI, custom OpenAI-compatible).
-- Nothing is pushed to GitHub.
+- One topic note per topic. When two files cover the same topic, their facts merge and each keeps its citations.
+- Each section of a file is also written to its own `.md` file, linked from the file's source note. Retrieval
+  does not read these; splitting files does not by itself reduce made-up answers, the grounding checks do.
+- `log.md` records every change: when, who (system and model, or user), and what was added or removed.
+- Answers come **only** from the vault. No fallback to raw-text search and no fallback model.
+- A desktop program in Rust. The engine (`core/`) has no interface code; the shell (`app/`) has no logic.
+- No local web server: the screen calls the engine through Tauri, so no port is open.
 
 ## Vault layout
 
 ```
 data/vault/
-  index.md        catalogue of every topic and source (read first when navigating)
-  log.md          append-only change history
-  originals/      uploaded files, byte-for-byte
-  sources/        "Source - <name>.md": summary, topics, outline of one file
-  topics/         "<Topic>.md": summary, cited facts, related topics, sources
+  index.md              catalogue of every topic and source
+  log.md                append-only change history
+  originals/            added files, byte-for-byte
+  sources/              "Source - <name>.md": overview, topics, outline of one file
+  sections/<file>/      "001-<heading>.md", one per section of that file
+  topics/               "<Topic>.md": summary, cited facts, related topics, sources
 ```
 
-The vault is Obsidian-compatible: `[[wikilinks]]`, YAML frontmatter, and citations as `[[file.pdf#page=4|file p.4]]`, which open the original PDF at that page.
+Obsidian-compatible: `[[wikilinks]]`, YAML frontmatter, citations as `[[file.pdf#page=4|file p.4]]`.
+SQLite (`data/anvitha.db`) holds page text, note hashes, embeddings, feedback weights and chats. The tables
+match the earlier Python version, so an existing data folder opens unchanged.
 
-## Ingestion pipeline
+## Reading files
+
+| File | What is read | A citation names |
+|---|---|---|
+| PDF | Text with positions. Columns are detected and read one after another; a full-width line splits the page into bands. The reference list in the second half of a document is left out. | page |
+| PPTX | Slide text, tables, speaker notes | slide |
+| XLSX, XLS, ODS, CSV | Each row as `Header: value; …`, labelled with sheet and row numbers | part |
+| DOCX | Paragraphs; table rows as one line each | part |
+| TEX | Title, sections, text and lists with commands removed; maths kept as source. `\input` is not followed. | part |
+| TXT, MD | As written | part |
+
+Uploads are untrusted: 200 MB per file, limits on unzipped size, XML entities other than the five built-in
+ones are ignored, macros are never run.
+
+Columns are only accepted when every side of the gap holds running text (at least five segments with a median
+of 20 characters), so that tables and forms are not split.
+
+## Ingestion
 
 1. Hash the file (duplicates are skipped) and copy it to `originals/`.
-2. Extract the text per page (pypdfium2 for PDFs; `.txt` and `.md` are split into parts).
-3. Clean it: repeated headers and footers, page numbers, hyphenation, re-flowed lines.
-4. Split it into sections of about 550 words, broken at headings.
-5. For each section, the LLM returns JSON topics. A JSON schema is enforced on Ollama. The prompt includes the titles of the most similar existing topics, so names stay consistent.
-6. **Grounding filter:** a fact is kept only if at least 60% of its content words, and every number it contains, appear in the section text. Its page is the page with the highest word overlap. This removes the small model's invented facts.
-7. **Topic resolution:** a topic is merged into an existing note if its title or an alias matches, or if the embedding cosine is ≥ 0.86. Otherwise a new note is created.
-8. **Fact merge:** near-duplicate facts (token Jaccard ≥ 0.7) are combined into one fact with several citations.
-9. Topics extracted from the same section are linked, and each touched note is also linked to its nearest neighbours by embedding.
-10. Summaries of existing notes that received new facts are regenerated from their facts.
-11. Write the source note, rebuild `index.md`, and append one entry to `log.md` listing every created or updated note with its added and removed lines.
+2. Read it into pages, and for PDF and text files clean headers, footers, page numbers and hyphenation.
+3. Split into sections of about 400 words at headings.
+4. For each section the model returns JSON topics (schema enforced on Ollama). The prompt lists the most
+   similar existing titles, so names stay consistent.
+5. **Grounding filter:** a fact is kept only if at least 60% of its content words and every number are in the
+   section. Its page is the one with the highest word overlap.
+6. **Topic resolution:** merge when the title or an alias matches, or embedding cosine is ≥ 0.86.
+7. Combine near-duplicate facts, link related topics, refresh summaries from facts.
+8. Write the source note and section files, rebuild `index.md`, append to `log.md`.
 
 ## Answering
 
-1. Score topic notes by embedding cosine (the question, plus the question combined with the previous turn) and BM25 over the note text. Multiply by the note's feedback weight.
-2. Take the top 6 candidates. The LLM picks the notes it needs (up to 3). If its output is unusable, the top-scoring notes are used. These are still vault notes, not a different retrieval method.
-3. Build the context from the chosen notes' facts plus, for each cited page, an excerpt from the original page text.
-4. Stream the answer with numbered citations. Citation numbers that don't exist are dropped.
-5. If no note scores above the threshold, the system says the vault doesn't cover the question and makes no LLM call.
+1. Score notes by embedding cosine (best of the note and each fact) × 0.75 plus BM25 × 0.25, times feedback weight.
+2. If nothing passes the relevance gate, say the vault does not cover it. No model call.
+3. Take the best note and those within 80% of it (up to 3). Letting the model choose is optional and off.
+4. Context: numbered facts plus excerpts of the cited pages.
+5. Stream the answer, then cut every sentence or clause the vault does not support and repair citations.
 
 ## Edits
 
-- Notes edited in the app are saved and logged as `user · app editor`.
-- Notes edited outside the app (Obsidian) are detected by hash on startup or refresh and logged as `user · external edit`.
-- Deleting a file removes its citations from every note. Notes left with no facts are deleted. The change is logged.
-
-## UI
-
-A FastAPI backend plus a dependency-free single-page frontend (`web/`): Chat, Vault (note reader and editor, graph), Library (drag-and-drop ingest with live progress), Log, and Settings (providers, models, API keys). No CDN and no build step.
+- Notes edited in the app are logged as `user · app editor`; edits made elsewhere are found by file hash.
+- Deleting a file removes its citations and section files, and notes left with no facts.

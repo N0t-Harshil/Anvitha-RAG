@@ -1,0 +1,127 @@
+{
+ "startup_s": 1.8238011000212282,
+ "idle_mb": 60.5,
+ "ingest": {
+  "home-solar-guide.pdf": {
+   "s": 48.82485540001653,
+   "topics": 4,
+   "facts": 18,
+   "dropped": 0
+  },
+  "renewable-policy-brief.pdf": {
+   "s": 39.5029724999913,
+   "topics": 4,
+   "facts": 17,
+   "dropped": 0
+  },
+  "wind-power-notes.md": {
+   "s": 34.012398799997754,
+   "topics": 4,
+   "facts": 17,
+   "dropped": 0
+  }
+ },
+ "peak_mb": 91.8,
+ "ollama_mb": {
+  "qwen3.5:0.8b": 602,
+  "nomic-embed-text:latest": 371
+ },
+ "answers": [
+  {
+   "q": "How long do inverters last?",
+   "covered": true,
+   "ok": true,
+   "first_s": 3.350406900048256,
+   "total_s": 7.033108500007074,
+   "answer": "Inverters typically require replacement after 10 to 15 years due to aging and environmental factors [1].\nLithium iron phosphate batteries, which are used alongside inverters, have a longer lifespan than other lithium-ion types [1].\nSolar panels themselves do not move parts and therefore need little maintenance compared to other energy systems [2]."
+  },
+  {
+   "q": "What is net metering?",
+   "covered": true,
+   "ok": true,
+   "first_s": 3.1492173000006005,
+   "total_s": 7.098727000004146,
+   "answer": "Net metering allows households with solar panels to send surplus electricity back to the grid, receiving a credit on their bill that typically equals the retail price of electricity [1]. This mechanism enables rooftop solar panels to pay back faster than traditional fixed-price feed-in tariffs [1]. Additionally, in the United States, federal tax credits allow owners to deduct 30 percent of installation costs from taxes [2]."
+  },
+  {
+   "q": "How efficient are monocrystalline panels?",
+   "covered": true,
+   "ok": true,
+   "first_s": 2.7055486000026576,
+   "total_s": 6.269129700027406,
+   "answer": "Monocrystalline silicon panels typically reach a range of 20 to 23 percent efficiency, while polycrystalline panels usually fall between 15 and 17 percent [1]. Additionally, shading even one cell can significantly lower the output of a whole string of panels [1], and heat lowers efficiency by roughly 0.4 percent for every degree Celsius above 25 degrees [1]."
+  },
+  {
+   "q": "How much energy does a typical home battery store?",
+   "covered": true,
+   "ok": true,
+   "first_s": 5.855244299978949,
+   "total_s": 7.345527199970093,
+   "answer": "A typical home battery stores between 10 and 15 kilowatt-hours of energy [1]."
+  },
+  {
+   "q": "How long do feed-in tariff contracts last?",
+   "covered": true,
+   "ok": true,
+   "first_s": 4.950814799987711,
+   "total_s": 10.244239999970887,
+   "answer": "Feed-in tariff contracts commonly last 20 years, which gives investors a predictable income [1]. This fixed price structure is designed [1]. Solar panels are made of photovoltaic cells, usually built from silicon [2], and subsidies have helped drive their cost down by more than 80 percent since 2010 [2]."
+  },
+  {
+   "q": "At what wind speed do turbines start producing power?",
+   "covered": true,
+   "ok": true,
+   "first_s": 7.013266499969177,
+   "total_s": 10.14468719996512,
+   "answer": "Turbines begin generating electricity when the air moves at speeds between 3 and 4 metres per second [1]."
+  },
+  {
+   "q": "How does heat affect solar panel output?",
+   "covered": true,
+   "ok": true,
+   "first_s": 6.594452399993315,
+   "total_s": 11.789695199986454,
+   "answer": "Heat lowers the efficiency of solar panels by approximately 0.4 percent for every degree Celsius above 25 degrees [1]. This reduction can be significant, as shading even one cell can lower the overall output of a string of panels unless optimized [1]."
+  },
+  {
+   "q": "What is the federal solar tax credit in the United States?",
+   "covered": true,
+   "ok": true,
+   "first_s": 4.247323699994013,
+   "total_s": 8.936374000040814,
+   "answer": "The federal solar tax credit allows owners to deduct 30 percent of the installation cost from their taxes [1]. This subsidy has helped drive the cost down by more than 80 percent since 2010 [1]. The specific mechanism involves photovoltaic cells made of silicon, which are often built with subsidies that have reduced prices significantly [1][2]."
+  },
+  {
+   "q": "What is the capital of France?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.3084648000076413,
+   "total_s": 0.30848980002338067,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "Who won the 2018 World Cup?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.04449559998465702,
+   "total_s": 0.04452529997797683,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "How do I bake sourdough bread?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.04562170000281185,
+   "total_s": 0.045645899954251945,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "What is the boiling point of mercury?",
+   "covered": false,
+   "ok": true,
+   "first_s": 4.197048100002576,
+   "total_s": 9.097794400004204,
+   "answer": "Your vault doesn't cover this yet."
+  }
+ ]
+}

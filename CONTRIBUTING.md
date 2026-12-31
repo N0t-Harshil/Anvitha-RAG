@@ -2,20 +2,27 @@
 
 Thanks for your interest in contributing to ANVITHA.
 
-## Quick Start
+## Quick start
 1. Fork the repo and create a feature branch.
-2. Keep changes focused and add tests when possible.
-3. Run the tests before submitting: `python -m pytest tests` (no Ollama needed).
-4. Open a pull request with a clear description and motivation.
+2. Keep changes focused and add a test when you add logic.
+3. Run `cargo test -p anvitha-core` before submitting (no Ollama needed).
+4. Open a pull request that says what changes and why.
 
-## Areas of Interest
+## Layout
+- `core/`: the engine. File readers, ingestion, retrieval, grounding, the vault, providers. All logic belongs here.
+- `app/`: the desktop shell. It only passes requests between the screen and the engine.
+- `web/`: the screen (plain HTML, CSS, JavaScript; no framework, no build step). Follow `DESIGN.md`.
+- `bench/`: the questions and scripts behind the numbers in the README.
+
+## Areas of interest
 - Better topic extraction with small models
-- Semantic (not only word-level) answer checking
+- Checking answers by meaning, not only by words
 - OCR for scanned PDFs
-- More file types (DOCX, HTML)
+- Charts and images inside documents
+- macOS and Linux builds
 - Benchmarks on other hardware and models
 
 ## Style
 - Prefer small, readable functions.
-- Avoid global state where possible.
-- Keep logs concise and actionable.
+- Mark a known limit with a `shortcut:` comment that says when to upgrade it.
+- Treat every uploaded file as untrusted.

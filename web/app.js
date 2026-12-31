@@ -29,40 +29,7 @@
   state.vaultSort = store.get("anvitha-sort", state.vaultSort);
 
   // ---------------------------------------------------------------- api
-  async function api(path, opts = {}) {
-    const json = opts.body && !(opts.body instanceof FormData);
-    const res = await fetch(path, {
-      ...opts,
-      headers: json ? { "Content-Type": "application/json" } : {},
-      body: json ? JSON.stringify(opts.body) : opts.body,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || data.detail || `Request failed (${res.status})`);
-    return data;
-  }
-
-  async function stream(path, opts, onEvent) {
-    const res = await fetch(path, opts);
-    if (!res.ok || !res.body) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || data.detail || `Request failed (${res.status})`);
-    }
-    const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let buf = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i).trim();
-        buf = buf.slice(i + 1);
-        if (line) onEvent(JSON.parse(line));
-      }
-    }
-    if (buf.trim()) onEvent(JSON.parse(buf));
-  }
+  const { api, stream } = window.Bridge;
 
   function toast(msg, bad) {
     const t = $("#toast");
@@ -96,6 +63,7 @@
     d.topics.forEach((t) => state.titleToPath.set(t.title.toLowerCase(), t.path));
     d.sources.forEach((s) => state.titleToPath.set(s.title.toLowerCase(), s.path));
     state.titleToPath.set("log", "log.md");
+    state.titleToPath.set("connections", "connections.md");
     state.titleToPath.set("index", "index.md");
     return d;
   }
@@ -154,7 +122,7 @@
   // ---------------------------------------------------------------- theme
   function toggleTheme() {
     const cur = document.documentElement.dataset.theme
-      || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      || "light";
     const next = cur === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = next;
     store.set("anvitha-theme", next);
@@ -270,20 +238,17 @@
           <div class="composer">
             <form id="ask">
               <label for="q" class="sr-only">Ask your vault</label>
-              <textarea id="q" rows="1" placeholder="Ask anything about your files…" autocomplete="off"></textarea>
-              <div class="composer-row">
-                <select id="style" aria-label="Answer style">${state.styles.map((s) => `<option ${s === state.style ? "selected" : ""}>${s}</option>`).join("")}</select>
-                <span class="hint">Enter to send · Shift+Enter for a new line · Ctrl+K to search</span>
-                <button class="btn primary" id="send" type="submit">Ask</button>
-              </div>
+              <textarea id="q" rows="1" placeholder="Ask anything about your files…" title="Enter sends · Shift+Enter starts a new line" autocomplete="off"></textarea>
+              <select id="style" aria-label="Answer style">${state.styles.map((s) => `<option ${s === state.style ? "selected" : ""}>${s}</option>`).join("")}</select>
+              <button class="btn primary" id="send" type="submit">Ask</button>
             </form>
           </div>
         </div>
         <aside class="sources" id="sources" aria-label="Sources"></aside>
       </section>`;
     const q = $("#q");
-    q.addEventListener("input", () => { q.style.height = "auto"; q.style.height = Math.min(200, q.scrollHeight) + "px"; });
-    q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#ask").requestSubmit(); } });
+    q.addEventListener("input", () => { q.style.height = ""; q.style.height = Math.max(52, Math.min(200, q.scrollHeight)) + "px"; });
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#ask").requestSubmit(); } });
     $("#style").addEventListener("change", (e) => { state.style = e.target.value; store.set("anvitha-style", state.style); });
     $("#ask").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -388,7 +353,7 @@
   function welcome() {
     if (!state.topics.length) {
       return `<div class="welcome"><h2>Your vault is empty</h2>
-        <p>Add PDFs, text or Markdown files in Library. Anvitha reads each one, splits it into topics and links them into a vault of notes. Then ask questions here, and every answer cites the page it came from.</p>
+        <p>Add PDFs, Office files, LaTeX or text files in Library. Anvitha reads each one, splits it into topics and links them into a vault of notes. Then ask questions here, and every answer cites the page it came from.</p>
         <ol class="steps"><li>Add a file in Library</li><li>Wait while each section is read</li><li>Ask a question here</li></ol>
         <a class="btn primary" href="#library">Add files</a></div>`;
     }
@@ -409,10 +374,12 @@
     if (force || near) m.scrollTop = m.scrollHeight;
   }
 
+  const unit = (kind) => (kind === "pdf" ? "page" : kind === "slides" ? "slide" : "part");
+
   function citeButton(n, sources) {
     const s = sources[n - 1];
     if (!s) return "";
-    const where = s.page ? (s.kind === "pdf" ? ` p.${s.page}` : ` part ${s.page}`) : "";
+    const where = s.page ? ` ${unit(s.kind)} ${s.page}` : "";
     return `<button type="button" class="cite" data-n="${n}" title="${esc(s.file + where)}">${n}</button>`;
   }
 
@@ -452,7 +419,7 @@
     }));
     const copy = el.querySelector("[data-copyans]");
     if (copy) copy.addEventListener("click", () => {
-      const refs = citations.map((c) => `[${c.n}] ${c.file}${c.page ? (c.kind === "pdf" ? ", p." : ", part ") + c.page : ""}`).join("\n");
+      const refs = citations.map((c) => `[${c.n}] ${c.file}${c.page ? `, ${unit(c.kind)} ${c.page}` : ""}`).join("\n");
       copyText(text + (refs ? "\n\nSources:\n" + refs : ""));
     });
     const warn = el.querySelector(".check.warn");
@@ -477,7 +444,7 @@
       ${notes.length ? `<h2 class="pane-title">Notes used</h2><div class="notes-used">${notes.map((n) => `<a class="note-chip" href="#vault/${encodeURIComponent(n.path)}">${esc(n.title)}</a>`).join("")}</div>` : ""}
       <h2 class="pane-title" style="margin-top:18px">Cited pages</h2>
       ${citations.map((c) => {
-        const where = c.page ? (c.kind === "pdf" ? `page ${c.page}` : `part ${c.page}`) : "";
+        const where = c.page ? `${unit(c.kind)} ${c.page}` : "";
         const href = `/api/originals/${encodeURIComponent(c.file)}${c.page && c.kind === "pdf" ? "#page=" + c.page : ""}`;
         return `<div class="source" id="src-${c.n}">
           <div class="source-head"><span class="cite">${c.n}</span><span><b>${esc(c.file)}</b> <span class="muted">${where}</span></span></div>
@@ -510,7 +477,7 @@
   async function send(question) {
     question = (question || "").trim();
     if (!question || state.busy) return;
-    const q = $("#q"); q.value = ""; q.style.height = "auto";
+    const q = $("#q"); q.value = ""; q.style.height = "";
     setBusy(true);
     state.abort = new AbortController();
     const box = $("#msgs");
@@ -598,6 +565,7 @@
       const current = currentPath || "";
       list.innerHTML = `
         <a class="topic-item ${current === "index.md" ? "active" : ""}" href="#vault/index.md">Index<span>Start here</span></a>
+        <a class="topic-item ${current === "connections.md" ? "active" : ""}" href="#vault/connections.md">Connections<span>What your files share</span></a>
         <a class="topic-item ${current === "log.md" ? "active" : ""}" href="#vault/log.md">Log<span>Every change, newest last</span></a>
         <h3>Topics (${topics.length})</h3>
         ${topics.map((t) => `<a class="topic-item ${current === t.path ? "active" : ""}" href="#vault/${encodeURIComponent(t.path)}">${esc(t.title)}<span>${t.facts} facts · ${t.sources.length} source${t.sources.length === 1 ? "" : "s"}${t.sources.length > 1 ? " · merged" : ""}</span></a>`).join("") || `<p class="muted small-note">No topics yet. <a href="#library">Add a file</a>.</p>`}
@@ -707,8 +675,8 @@
         <div class="view-head"><div><h1 class="view-title">Library</h1>
           <p>Your original files. Each one is kept unchanged and read into topic notes. Topics that appear in several files are merged into one note.</p></div></div>
         <label class="dropzone" id="drop">
-          <input type="file" id="file" multiple accept=".pdf,.txt,.md,.markdown" hidden>
-          <strong>Drop PDF, TXT or Markdown files here</strong>
+          <input type="file" id="file" multiple accept=".pdf,.docx,.xlsx,.xls,.ods,.csv,.pptx,.tex,.txt,.md,.markdown" hidden>
+          <strong>Drop PDF, Word, Excel, CSV, PowerPoint, LaTeX or text files here</strong>
           <span>or click to choose files · the same file is never added twice</span>
         </label>
         <div id="progress"></div>
@@ -732,7 +700,7 @@
       <table class="files">
       <thead><tr><th>File</th><th class="num hide-sm">Pages</th><th class="num hide-sm">Sections</th><th class="num">Topics</th><th class="num hide-sm">Facts</th><th class="num hide-sm">Read in</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${files.map((f) => `<tr>
-        <td class="name"><span class="kind kind-${esc(f.kind || "pdf")}">${f.kind === "text" ? (/\.(md|markdown)$/i.test(f.filename) ? "MD" : "TXT") : "PDF"}</span>${esc(f.filename)}<small>${esc(f.uploaded_at || "")}${f.model ? " · " + esc(f.model) : ""}</small></td>
+        <td class="name"><span class="kind kind-${esc(f.kind || "pdf")}">${esc(f.filename.split(".").pop().slice(0, 4).toUpperCase())}</span>${esc(f.filename)}<small>${esc(f.uploaded_at || "")}${f.model ? " · " + esc(f.model) : ""}</small></td>
         <td class="num hide-sm">${f.total_pages ?? ""}</td>
         <td class="num hide-sm">${f.sections ?? ""}</td>
         <td class="num">${f.topics ?? ""}</td>
@@ -761,8 +729,8 @@
   function fmtSecs(s) { s = Math.round(s); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; }
 
   function upload(fileList) {
-    const files = [...fileList].filter((f) => /\.(pdf|txt|md|markdown)$/i.test(f.name));
-    if (!files.length) { toast("Choose PDF, TXT or Markdown files.", true); return; }
+    const files = [...fileList].filter((f) => /\.(pdf|docx|xlsx|xls|ods|csv|pptx|tex|txt|md|markdown)$/i.test(f.name));
+    if (!files.length) { toast("That file type is not supported.", true); return; }
     const fd = new FormData();
     files.forEach((f) => fd.append("files", f));
     runIngest("/api/files", { method: "POST", body: fd }, `Adding ${files.length} file${files.length > 1 ? "s" : ""}`);
@@ -884,7 +852,7 @@
       const sel = form.provider;
       const sync = async () => {
         const p = prov(sel.value);
-        form.querySelector("[data-baseurl]").style.display = p.local || p.id === "custom" ? "" : "none";
+        form.querySelector("[data-baseurl]").style.display = p.local || !p.base_url ? "" : "none";
         form.querySelector("[data-baseurl] input").placeholder = p.base_url || "https://…/v1";
         const keyRow = form.querySelector("[data-key]");
         keyRow.style.display = p.key_env ? "" : "none";

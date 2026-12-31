@@ -1,0 +1,127 @@
+{
+ "startup_s": 7.214620799990371,
+ "idle_mb": 60.2,
+ "ingest": {
+  "home-solar-guide.pdf": {
+   "s": 90.44439309998415,
+   "topics": 1,
+   "facts": 6,
+   "dropped": 0
+  },
+  "renewable-policy-brief.pdf": {
+   "s": 47.90550200000871,
+   "topics": 4,
+   "facts": 13,
+   "dropped": 0
+  },
+  "wind-power-notes.md": {
+   "s": 24.207286999968346,
+   "topics": 2,
+   "facts": 8,
+   "dropped": 0
+  }
+ },
+ "peak_mb": 91.2,
+ "ollama_mb": {
+  "qwen3.5:0.8b": 602,
+  "nomic-embed-text:latest": 371
+ },
+ "answers": [
+  {
+   "q": "How long do inverters last?",
+   "covered": true,
+   "ok": false,
+   "first_s": 5.3478557000053115,
+   "total_s": 10.988816900004167,
+   "answer": "Smart inverters are designed to adjust voltage and reduce output when the grid is congested, which helps maintain system stability [1]."
+  },
+  {
+   "q": "What is net metering?",
+   "covered": true,
+   "ok": true,
+   "first_s": 3.4142376000527292,
+   "total_s": 6.983990900043864,
+   "answer": "Net metering allows households with solar panels to send surplus electricity to the grid and receive a credit on their bill. This credit is typically equal to the retail price of electricity, making rooftop solar panels pay back faster [1]. Additionally, feed-in tariffs pay a fixed price for every kilowatt-hour of renewable electricity fed into the grid [1]."
+  },
+  {
+   "q": "How efficient are monocrystalline panels?",
+   "covered": true,
+   "ok": false,
+   "first_s": 0.3025766999926418,
+   "total_s": 0.30261190002784133,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "How much energy does a typical home battery store?",
+   "covered": true,
+   "ok": true,
+   "first_s": 4.733144300000276,
+   "total_s": 8.15708190004807,
+   "answer": "A typical home battery stores between 10 and 15 kilowatt-hours of energy, which is the standard capacity for most units [2]. This storage period allows batteries to release stored solar electricity during the evening while offering longer lifespan compared to other lithium-ion types [1]."
+  },
+  {
+   "q": "How long do feed-in tariff contracts last?",
+   "covered": true,
+   "ok": false,
+   "first_s": 4.723156800027937,
+   "total_s": 6.839673400041647,
+   "answer": "Your vault doesn't cover this yet."
+  },
+  {
+   "q": "At what wind speed do turbines start producing power?",
+   "covered": true,
+   "ok": true,
+   "first_s": 3.410040399990976,
+   "total_s": 8.624246400024276,
+   "answer": "Turbines begin generating electricity when the air moves at approximately 3 to 4 metres per second [1].\nBeyond this speed, the turbines continue operating until they shut down above about 25 metres per second to prevent structural damage [1]."
+  },
+  {
+   "q": "How does heat affect solar panel output?",
+   "covered": true,
+   "ok": false,
+   "first_s": 2.519846700015478,
+   "total_s": 8.500521300011314,
+   "answer": "Your vault doesn't cover this yet."
+  },
+  {
+   "q": "What is the federal solar tax credit in the United States?",
+   "covered": true,
+   "ok": true,
+   "first_s": 3.980772699986119,
+   "total_s": 7.435327399987727,
+   "answer": "The federal solar tax credit allows owners to deduct 30 percent of the installation cost from their taxes [1]. Solar panels are typically made of photovoltaic cells, usually built from silicon [1]. Subsidies have helped drive the cost down by more than 80 percent since 2010 [1]."
+  },
+  {
+   "q": "What is the capital of France?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.35060830001020804,
+   "total_s": 0.35064159997273237,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "Who won the 2018 World Cup?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.08601159998215735,
+   "total_s": 0.08603869995567948,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "How do I bake sourdough bread?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.07852420001290739,
+   "total_s": 0.0785526999970898,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  },
+  {
+   "q": "What is the boiling point of mercury?",
+   "covered": false,
+   "ok": true,
+   "first_s": 0.07267229998251423,
+   "total_s": 0.07270520000020042,
+   "answer": "Your vault doesn't cover this yet. I couldn't find a topic note about this. Add a file that covers it in Library and I'll be able to answer."
+  }
+ ]
+}
