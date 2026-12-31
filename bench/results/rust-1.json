@@ -1,23 +1,23 @@
 {
-    "startup_s":  0.0618349,
+    "startup_s":  0.0777925,
     "ingest":  {
                    "home-solar-guide.pdf":  {
-                                                "s":  34.7889095,
+                                                "s":  39.4904141,
                                                 "topics":  4,
-                                                "facts":  17,
+                                                "facts":  19,
                                                 "dropped":  0
                                             },
                    "renewable-policy-brief.pdf":  {
-                                                      "s":  37.0218114,
-                                                      "topics":  4,
-                                                      "facts":  15,
+                                                      "s":  45.5421307,
+                                                      "topics":  5,
+                                                      "facts":  16,
                                                       "dropped":  0
                                                   },
                    "wind-power-notes.md":  {
-                                               "s":  25.8228007,
-                                               "topics":  3,
-                                               "facts":  13,
-                                               "dropped":  0
+                                               "s":  18.3236491,
+                                               "topics":  2,
+                                               "facts":  6,
+                                               "dropped":  1
                                            }
                },
     "answers":  [
@@ -25,101 +25,101 @@
                         "q":  "How long do inverters last?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  4.7009867,
-                        "total_s":  6.0560973,
-                        "answer":  "Inverters typically require replacement after 10 to 15 years, which is sooner than the lifespan of the solar panels themselves [1]."
+                        "first_s":  5.4326938,
+                        "total_s":  6.0258855,
+                        "answer":  "Inverters usually need replacing after 10 to 15 years [1]."
                     },
                     {
                         "q":  "What is net metering?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  2.526109,
-                        "total_s":  6.0987563,
-                        "answer":  "Net metering allows households with solar panels to send excess electricity to the grid, which generates credits on their bills equal to the retail price of that energy [1]."
+                        "first_s":  5.3944726,
+                        "total_s":  7.902705,
+                        "answer":  "Net metering allows households with solar panels to send surplus electricity back to the grid, receiving a credit on their bill equal to the retail price of that exported energy [1]. This mechanism makes rooftop solar panels pay back faster by utilizing the high value of electricity credits [1]."
                     },
                     {
                         "q":  "How efficient are monocrystalline panels?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  2.3524358,
-                        "total_s":  6.9862411,
-                        "answer":  "Monocrystalline silicon panels typically reach a share of sunlight turned into electricity between 20 and 23 percent, while polycrystalline panels usually fall in the range of 15 to 17 percent [1].\nShading even one cell can lower the output of a whole string of panels, which is a critical factor affecting overall efficiency [1].\nHeat lowers efficiency, with output falling by roughly 0.4 percent for every degree Celsius above 25 degrees [1]."
+                        "first_s":  6.2590872,
+                        "total_s":  6.9814567,
+                        "answer":  "Monocrystalline silicon panels typically reach an efficiency of 20 to 23 percent [1]."
                     },
                     {
                         "q":  "How much energy does a typical home battery store?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  3.6713428,
-                        "total_s":  8.9951161,
-                        "answer":  "A typical home battery stores between 10 and 15 kilowatt-hours of energy, which is the standard capacity for most units [2]. This storage period allows households to utilize solar power during the day while releasing it at night to reduce grid demand [2]. Lithium-ion batteries are widely used due to their high round-trip efficiency of approximately 90 percent [1] and a lifespan that exceeds other common types [1]."
+                        "first_s":  6.3199542,
+                        "total_s":  7.0314128,
+                        "answer":  "A typical home battery stores between 10 and 15 kilowatt-hours of energy [1]."
                     },
                     {
                         "q":  "How long do feed-in tariff contracts last?",
                         "covered":  true,
-                        "ok":  false,
-                        "first_s":  2.4857152,
-                        "total_s":  5.5505872,
-                        "answer":  "Feed-in Tariffs are typically contract-based agreements that provide a fixed price for every kilowatt-hour of renewable electricity generated [1]."
+                        "ok":  true,
+                        "first_s":  4.8116794,
+                        "total_s":  5.3080807,
+                        "answer":  "Feed-in tariff contracts commonly last 20 years [1]."
                     },
                     {
                         "q":  "At what wind speed do turbines start producing power?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  3.6828830999999997,
-                        "total_s":  6.4391294,
-                        "answer":  "Turbines begin generating electricity when the air moves at approximately 3 to 4 metres per second [1].\nModern turbines typically have three blades, which is a key feature of their design [1].\nWind output varies with weather conditions like solar power [1]."
+                        "first_s":  6.1361634,
+                        "total_s":  6.8403924,
+                        "answer":  "Turbines start producing power at wind speeds of about 3 to 4 metres per second [1]."
                     },
                     {
                         "q":  "How does heat affect solar panel output?",
                         "covered":  true,
                         "ok":  false,
-                        "first_s":  2.2656015,
-                        "total_s":  6.7049898,
-                        "answer":  "Additionally, shading even a single cell can reduce the overall output of an entire string of panels, and monocrystalline silicon panels typically achieve 20 to 23 percent efficiency [1][1]."
+                        "first_s":  4.5645501,
+                        "total_s":  6.7878618,
+                        "answer":  "Heat lowers solar panel efficiency by reducing output; specifically, panels produce less power for every degree Celsius above 25 degrees [1]. Dust and shading also reduce output, with shading even one cell lowering the output of a whole string unless optimizers or microinverters are used [1]."
                     },
                     {
                         "q":  "What is the federal solar tax credit in the United States?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  2.5003541,
-                        "total_s":  6.2337086,
-                        "answer":  "The federal solar tax credit allows owners to deduct up to 30 percent of the installation cost from their taxes [1]. Solar panels are typically constructed from silicon cells, which are also a key component of the subsidy\u0027s impact on household costs [1]. Subsidies have significantly reduced the upfront price for homeowners since 2010 by more than 80 percent [1]."
+                        "first_s":  5.3248705,
+                        "total_s":  6.0180167,
+                        "answer":  "The federal solar tax credit allows owners to deduct 30 percent of the installation cost from their taxes [1]."
                     },
                     {
                         "q":  "What is the capital of France?",
                         "covered":  false,
                         "ok":  true,
-                        "first_s":  0.0496281,
-                        "total_s":  0.0496729,
+                        "first_s":  0.0511772,
+                        "total_s":  0.0512149,
                         "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
                     },
                     {
                         "q":  "Who won the 2018 World Cup?",
                         "covered":  false,
                         "ok":  true,
-                        "first_s":  0.0545627,
-                        "total_s":  0.0546155,
+                        "first_s":  0.0553996,
+                        "total_s":  0.0554436,
                         "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
                     },
                     {
                         "q":  "How do I bake sourdough bread?",
                         "covered":  false,
                         "ok":  true,
-                        "first_s":  0.056206,
-                        "total_s":  0.0562523,
+                        "first_s":  0.0603102,
+                        "total_s":  0.0603531,
                         "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
                     },
                     {
                         "q":  "What is the boiling point of mercury?",
                         "covered":  false,
                         "ok":  true,
-                        "first_s":  0.0523993,
-                        "total_s":  0.0524596,
+                        "first_s":  0.0562245,
+                        "total_s":  0.0562754,
                         "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
                     }
                 ],
-    "idle_mb":  9.5,
-    "peak_mb":  18.1,
+    "idle_mb":  9.6,
+    "peak_mb":  18.7,
     "ollama_mb":  {
                       "qwen3.5:0.8b":  533,
                       "nomic-embed-text:latest":  371

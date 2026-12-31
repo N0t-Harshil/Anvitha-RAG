@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS pages (id INTEGER PRIMARY KEY, file_id INTEGER NOT NU
 CREATE INDEX IF NOT EXISTS idx_pages_file ON pages(file_id, page_num);
 CREATE TABLE IF NOT EXISTS notes (path TEXT PRIMARY KEY, title TEXT, kind TEXT, content TEXT, hash TEXT,
     updated TIMESTAMP, embedding BLOB, embed_model TEXT, weight REAL DEFAULT 1.0);
+CREATE TABLE IF NOT EXISTS passage_vectors (key TEXT PRIMARY KEY, vector BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (session_id TEXT PRIMARY KEY, name TEXT, created_at TIMESTAMP, last_used TIMESTAMP);
 CREATE TABLE IF NOT EXISTS conversations (id INTEGER PRIMARY KEY, session_id TEXT, timestamp TIMESTAMP,
     user_query TEXT, final_answer TEXT, feedback REAL, FOREIGN KEY (session_id) REFERENCES sessions(session_id));

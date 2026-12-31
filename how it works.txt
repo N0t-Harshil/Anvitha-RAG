@@ -17,11 +17,11 @@ In short:
    - Summaries are refreshed, and index.md, connections.md (what your files share) and log.md updated.
 
 2. Asking a question
-   - Topic notes are scored by meaning (the note and each of its facts) and by keywords.
-   - If nothing is relevant, ANVITHA says so without calling the model.
-   - The model then checks that the original passages answer the question; if not, ANVITHA says so.
-   - The best notes and excerpts from the cited pages are sent to the model.
-   - Code removes any sentence or clause that the vault does not support, and fixes citations.
+   - Topic notes are scored to see whether your files cover the subject. If not, ANVITHA says so without
+     calling the model.
+   - The four original passages closest to the question (by meaning and keywords) are sent to the model.
+     Facts you typed into a note yourself go with them.
+   - Code removes any sentence or clause those passages do not support, and adds page numbers.
 
 3. Changes
    - Every change is written to data/vault/log.md with time, who made it, and lines added or removed.

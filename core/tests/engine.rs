@@ -50,10 +50,6 @@ impl Chat for FakeChat {
     }
     async fn complete(&self, _s: &str, prompt: &str, _schema: Option<&Value>, _max: u32) -> Result<String> {
         self.calls.lock().unwrap().push(prompt.to_string());
-        if prompt.starts_with("CONTEXT:") {
-            let ask = if prompt.contains("cost") { "That is not in the documents." } else { "Panels use silicon." };
-            return Ok(ask.to_string());
-        }
         let reply = if prompt.contains("List the main topics") {
             let text = prompt.split("TEXT:\n\"\"\"\n").nth(1).unwrap_or("").split("\n\"\"\"").next().unwrap_or("");
             if text.contains("Panels are usually installed") {
@@ -71,7 +67,11 @@ impl Chat for FakeChat {
         };
         Ok(reply.to_string())
     }
-    async fn stream(&self, _s: &str, _m: &[Message], _max: u32, on_delta: OnDelta<'_>) -> Result<()> {
+    async fn stream(&self, _s: &str, m: &[Message], _max: u32, on_delta: OnDelta<'_>) -> Result<()> {
+        if m.last().is_some_and(|m| m.content.contains("QUESTION: How much do solar panels cost?")) {
+            on_delta("That is not in the documents.");
+            return Ok(());
+        }
         for piece in ["Solar panels convert sunlight ", "into electricity [1]. ", "Bogus [9]."] {
             on_delta(piece);
         }

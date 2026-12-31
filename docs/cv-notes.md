@@ -10,7 +10,7 @@ knowledge vault and answers questions only from it, with page-level citations an
 ## Bullet points (pick 3–5)
 
 - Rebuilt a Python document assistant as a Rust and Tauri desktop app: engine memory fell from 60 MB to
-  9.5 MB idle and start-up from 1.8 s to 0.06 s, with no web server or open port.
+  9.5 MB idle and start-up from 1.8 s to 0.08 s, with no web server or open port.
 - Wrote readers for PDF (including multi-column research layouts), DOCX, XLSX, CSV, PPTX and LaTeX, each
   keeping the page, slide or row a fact came from.
 - Designed grounding checks that run in code rather than in the prompt: facts are kept only if their words and
@@ -20,10 +20,11 @@ knowledge vault and answers questions only from it, with page-level citations an
 - Refused all unrelated test questions in about 0.05 s without calling the model (4 of 4 in each of three runs).
 - Wrote one provider layer for 25 local and cloud LLM providers, with answer and embedding models chosen
   independently.
-- Covered the engine with 34 tests using a scripted fake model (no model server needed).
+- Covered the engine with 36 tests using a scripted fake model (no model server needed).
 
-- Built a hallucination benchmark against chunk and hybrid RAG, found near-miss questions were the weak spot, and
-  cut wrong answers to them from 14 of 20 to 6 with an answerability check (plain RAG still scored better, at 2).
+- Built a hallucination benchmark against chunk and hybrid RAG, traced the weak spot to what the model was
+  shown, and cut wrong answers to near-miss questions from 14 of 20 to 2, level with plain RAG, with all 23
+  covered questions answered.
 
 ## Skills shown
 

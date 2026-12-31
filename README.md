@@ -1,8 +1,8 @@
 # ANVITHA
 
 ANVITHA is a Windows desktop app that turns your documents into a **vault of linked Markdown notes**, one note
-per topic, connects what your files have in common, and answers questions using only that vault. Every answer
-cites the page, slide or part it came from, and every sentence is checked against the vault before you keep it.
+per topic, connects what your files have in common, and answers questions from your files only. Every answer
+cites the page, slide or part it came from, and every sentence is checked against that text before you keep it.
 
 It is written in Rust. It runs fully locally with Ollama by default and can use 24 other providers.
 
@@ -51,13 +51,14 @@ Home batteries store solar energy for the evening. ([[home-solar-guide.pdf#page=
 - [[Battery Safety]] — Lithium iron phosphate batteries are less likely to overheat. ([[battery-safety.pptx|battery-safety slide 1]])
 ```
 
-### Answers from the vault only
+### Answers from your files only
 
-- Notes are ranked by meaning (the note and each fact) and by keywords.
-- If nothing is relevant it says so **without calling the model**.
-- If notes are on the subject, the model first checks that the original passages answer the question, and
-  otherwise says they don't.
-- After the model writes, every sentence and clause the vault does not support is removed, and you can see what was.
+- The notes decide whether your files cover the subject at all. If not, ANVITHA says so **without calling the
+  model**.
+- The answer is written from the original passages closest to your question, by meaning and by keywords, not from
+  the notes' summary of them. Facts you typed into a note yourself are included too.
+- After the model writes, code removes every sentence and clause those passages do not support, adds the page
+  numbers, and lets you see what was removed. If the passages do not answer the question, it says so.
 - Citations open the original at the cited page.
 
 **Enter** sends the question. **Shift+Enter** starts a new line. **Ctrl+K** searches everything.
@@ -83,32 +84,32 @@ and edits made in another editor are picked up and logged.
 ## Rust compared with the old Python version
 
 Measured on one laptop (Intel i5-1135G7, 23.7 GB RAM, Windows 11, Ollama 0.40.6, `qwen3.5:0.8b` and
-`nomic-embed-text`, no GPU) on 2026-12-31. Medians of three runs on the three sample files and
+`nomic-embed-text`, no GPU): Python on 2026-12-31, Rust on 2027-01-01. Medians of three runs on the three sample files and
 12 questions (`bench/`).
 
 | | Python | Rust |
 |---|---|---|
-| Engine start-up | 1.82 s | **0.06 s** |
+| Engine start-up | 1.82 s | **0.08 s** |
 | Engine memory, idle | 60 MB | **9.5 MB** |
-| Engine memory, peak | 91 MB | **18 MB** |
-| Time to first word | 3.8 s | **2.9 s** |
-| Full answer (median) | 7.8 s | **5.7 s** |
-| Full answer (slowest) | 11.0 s | **9.5 s** |
-| Reading the three files | 163 s | 110 s |
-| Covered questions answered correctly, per run (of 8) | 4, 8, 8 | 6, 7, 8 |
+| Engine memory, peak | 91 MB | **19 MB** |
+| Time to first word | **3.8 s** | 5.4 s |
+| Full answer (median) | 7.8 s | **6.8 s** |
+| Full answer (slowest) | 11.0 s | **7.9 s** |
+| Reading the three files | 163 s | 99 s |
+| Covered questions answered correctly, per run (of 8) | 4, 8, 8 | 7, 7, 8 |
 | Unrelated questions refused (of 4) | 4, 4, 4 | 4, 4, 4 |
 
 What these numbers do and don't say:
 
-- **The speeds were measured before the answerability check was added.** It costs one more model call on every
-  question that reaches the model, so answers are now slower than shown.
+- **The first word takes longer than in the Python version:** the model now reads whole passages before it
+  writes, which is what made answers accurate (see below). The full answer is still quicker.
 - **The desktop app with its window uses about 75 MB** of its own memory: the program itself is about 5 MB and
   the rest is the Windows web view that draws the screen. The Python version's 60 MB was a server only; you also
   needed a browser tab, which was not measured.
 - **The models are the big cost and have not changed:** Ollama reports about 0.9 to 1.0 GB for the two models.
   After several hundred questions in a row its chat process was seen holding 7.8 GB, probably its prompt cache.
 - Reading and answering times depend on the model. It writes different text each run, so read those rows as
-  "no slower", not as an exact speed-up.
+  rough, not exact.
 - Accuracy is about the same. It is limited by the very small default model.
 
 Run it yourself: `cargo build --release`, then `powershell -File bench\run.ps1`.
@@ -119,28 +120,28 @@ The same nine sample files, the same two models and 48 questions for every syste
 23 the files answer, 20 **trap questions** that are on the right subject but answered nowhere in the files, and
 5 unrelated ones.
 
-**This is one run** on a very small set of files, so treat differences of a few answers as noise.
+**This is one run** on a very small set of files, so treat differences of one or two answers as noise.
 
 | | Answered a trap (of 20) | Answered an unrelated question (of 5) | Answers with a number found in no file | Correct (of 23) |
 |---|---|---|---|---|
 | Model alone, no retrieval | 15 | 5 | 23 | 6 |
-| Chunk RAG (embedding search) | **2** | 3 | 1 | **23** |
-| Hybrid RAG (embeddings + BM25) | **2** | 2 | 1 | **23** |
-| ANVITHA | 6 | **1** | **0** | 19 |
-| *ANVITHA before the answerability check* | *14* | *1* | *0* | *23* |
+| Chunk RAG (embedding search) | 2 | 3 | 1 | 23 |
+| Hybrid RAG (embeddings + BM25) | 2 | 2 | 1 | 23 |
+| ANVITHA without the sentence check | 3 | 1 | 2 | 23 |
+| **ANVITHA** | **2** | **0** | **0** | **23** |
 
-**Plain RAG is still better on this test.** ANVITHA puts no invented number in an answer and turns away unrelated
-questions well, but it answers more trap questions and misses more covered ones.
+ANVITHA ties plain RAG on covered and trap questions, and does better at turning away unrelated questions and
+keeping invented numbers out. The 2 traps it still answers give the replacement interval of inverters and panels
+when asked about a warranty or a battery's life: true numbers, wrong question. A check of words and numbers
+cannot catch that.
 
-- **Trap questions** were the big weakness: 14 of 20 answered. ANVITHA now first asks the model whether the original
-  passages answer the question, which brought this to 6. Those still answered mostly state true facts that miss
-  the point.
-- **Covered questions:** 19 of 23, down from 23. One miss is the new check refusing a question the files answer.
-  The other three come from answering out of the notes' facts and short excerpts: what the model picks out of
-  your files when it builds the notes differs from build to build, and a skipped fact can be missed.
+How it got there: the first version wrote answers from the notes' facts and answered **14 of 20** traps. A small
+model given short facts recites related ones instead of saying it does not know. Writing from the original
+passages fixed most of that.
 
-The check was chosen on a separate set of practice questions, but the problem it fixes was found with these 48,
-so they are not a fully unseen test. No larger model was measured.
+**Read the score with care.** These 48 questions showed which mistakes to fix, so they are no longer an unseen
+test. Choices were also tried on 24 other questions about the same files (12 answerable all answered, 4 of 12
+traps answered), where traps did worse than here. No larger model and no large library of files was measured.
 
 "Chunk RAG" and "Hybrid RAG" are plain versions written for this test (top 4 sections, strict prompt), not other
 products. All answers are saved in `bench/results/`. Run it: `python bench/compare.py` (needs Python; `--resume`
@@ -170,7 +171,7 @@ Needs [Rust](https://rustup.rs) with the MSVC build tools, and Node (only to run
 ```powershell
 cargo build --release                      # target\release\anvitha.exe
 npx @tauri-apps/cli@2 build                # installer in target\release\bundle\nsis\
-cargo test -p anvitha-core                 # 34 tests, no Ollama needed
+cargo test -p anvitha-core                 # 36 tests, no Ollama needed
 ```
 
 A program run from the project folder uses `.\data`, `config.json` and `.env` there.
@@ -203,9 +204,8 @@ file ─► skip if already added ─► copy to originals/ ─► read pages �
      ─► merge with existing topics ─► link by meaning, with the connecting fact
      ─► topics/, sources/, sections/, index.md, connections.md, log.md
 
-question ─► score notes ─► nothing relevant? refuse ─► do the passages answer it? no: say so
-         ─► facts + page excerpts to the model
-         ─► stream ─► remove unsupported parts ─► repair citations
+question ─► do the notes cover the subject? no: refuse
+         ─► 4 passages, by meaning and keywords ─► model ─► remove unsupported sentences ─► add page numbers
 ```
 
 ```
@@ -232,6 +232,8 @@ The look is described in [DESIGN.md](DESIGN.md), the decisions in
 ## Known limitations
 
 - **A question the files almost cover can still get an answer that misses the point** instead of "not in your vault".
+- Answers are written from four passages of the files, so a question that needs many places at once may be
+  answered only partly.
   See the comparison above.
 - **Small models make small mistakes.** With `qwen3.5:0.8b` a fact is sometimes filed under the wrong topic,
   and an answer can combine true statements badly. The check works on words and numbers, not meaning. A larger

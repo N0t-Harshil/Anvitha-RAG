@@ -1,22 +1,22 @@
 {
-    "startup_s":  0.0665465,
+    "startup_s":  0.075618,
     "ingest":  {
                    "home-solar-guide.pdf":  {
-                                                "s":  43.3692369,
+                                                "s":  36.9052075,
                                                 "topics":  4,
-                                                "facts":  20,
+                                                "facts":  17,
                                                 "dropped":  0
                                             },
                    "renewable-policy-brief.pdf":  {
-                                                      "s":  55.3442777,
+                                                      "s":  42.682013,
                                                       "topics":  5,
                                                       "facts":  15,
                                                       "dropped":  0
                                                   },
                    "wind-power-notes.md":  {
-                                               "s":  23.5730166,
+                                               "s":  19.2964421,
                                                "topics":  2,
-                                               "facts":  11,
+                                               "facts":  8,
                                                "dropped":  1
                                            }
                },
@@ -25,101 +25,101 @@
                         "q":  "How long do inverters last?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  3.3784929,
-                        "total_s":  5.5332989,
-                        "answer":  "Inverters typically require replacement after 10 to 15 years due to their shorter lifespan compared to solar panels themselves [1].\nFeed-in tariff contracts commonly last 20 years, providing investors with predictable income over that period [2]."
+                        "first_s":  5.5005021,
+                        "total_s":  6.1194375,
+                        "answer":  "Inverters usually need replacing after 10 to 15 years [1]."
                     },
                     {
                         "q":  "What is net metering?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  2.2285818,
-                        "total_s":  5.1020833,
-                        "answer":  "Net metering allows households with solar panels to send surplus electricity to the grid, receiving a credit on their bill. This system enables rooftop solar panels to pay back faster under net metering [1]. The meter runs backwards when panels produce more than home uses [1], and exported electricity is usually equal to the retail price of electricity [1]."
+                        "first_s":  5.3535889,
+                        "total_s":  7.3987099,
+                        "answer":  "Net metering allows households with solar panels to send surplus electricity back to the grid, receiving a credit on their bill equal to the retail price of that exported energy [1]. This mechanism effectively runs backwards when production exceeds consumption."
                     },
                     {
                         "q":  "How efficient are monocrystalline panels?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  2.6718793,
-                        "total_s":  5.9610382,
-                        "answer":  "Monocrystalline silicon panels typically achieve an efficiency of 20 to 23 percent, which is significantly higher than polycrystalline panels that usually reach 15 to 17 percent [1].\nHeat can reduce this efficiency by approximately 0.4 percent for every degree Celsius above the standard operating temperature of 25 degrees [1]."
+                        "first_s":  6.2587372,
+                        "total_s":  6.973673,
+                        "answer":  "Monocrystalline silicon panels typically reach an efficiency of 20 to 23 percent [1]."
                     },
                     {
                         "q":  "How much energy does a typical home battery store?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  3.9819095,
-                        "total_s":  7.7252905,
-                        "answer":  "A typical home battery stores between 10 and 15 kilowatt-hours of energy for daily use, with modern units offering a round-trip efficiency of approximately 90 percent while using lithium-ion chemistry [1][2]. Lithium iron phosphate batteries last longer and are less likely to overheat compared to other lithium-ion types [1], though solar panels also require minimal maintenance due to their lack of moving parts [3]."
+                        "first_s":  6.194247,
+                        "total_s":  6.8983676,
+                        "answer":  "A typical home battery stores between 10 and 15 kilowatt-hours of energy [1]."
                     },
                     {
                         "q":  "How long do feed-in tariff contracts last?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  2.1228679,
-                        "total_s":  4.3766289,
-                        "answer":  "According to the provided text, feed-in tariff contracts typically last 20 years [1]."
+                        "first_s":  4.7956767,
+                        "total_s":  5.2800297,
+                        "answer":  "Feed-in tariff contracts commonly last 20 years [1]."
                     },
                     {
                         "q":  "At what wind speed do turbines start producing power?",
                         "covered":  true,
                         "ok":  true,
-                        "first_s":  3.1264059,
-                        "total_s":  4.5368573,
-                        "answer":  "Turbines begin generating electricity when the air moves at approximately 3 to 4 metres per second [1]."
+                        "first_s":  6.1761165,
+                        "total_s":  6.8825969,
+                        "answer":  "Turbines start producing power at wind speeds of about 3 to 4 metres per second [1]."
                     },
                     {
                         "q":  "How does heat affect solar panel output?",
                         "covered":  true,
-                        "ok":  true,
-                        "first_s":  5.8254219,
-                        "total_s":  9.4816051,
-                        "answer":  "Heat lowers the efficiency of solar panels by approximately 0.4 percent for every degree Celsius above 25 degrees [1]."
+                        "ok":  false,
+                        "first_s":  4.5366476,
+                        "total_s":  6.849517,
+                        "answer":  "Heat lowers solar panel efficiency by reducing output; specifically, panels produce less power for every degree Celsius above 25 degrees [1]. Dust and shading also reduce output, with shading even one cell potentially lowering the entire string\u0027s production unless optimized."
                     },
                     {
                         "q":  "What is the federal solar tax credit in the United States?",
                         "covered":  true,
-                        "ok":  false,
-                        "first_s":  2.2880644,
-                        "total_s":  4.2939805,
-                        "answer":  "Your vault doesn\u0027t cover this yet."
+                        "ok":  true,
+                        "first_s":  5.1822039,
+                        "total_s":  5.8854344,
+                        "answer":  "The federal solar tax credit allows owners to deduct 30 percent of the installation cost from their taxes [1]."
                     },
                     {
                         "q":  "What is the capital of France?",
                         "covered":  false,
                         "ok":  true,
-                        "first_s":  0.0516505,
-                        "total_s":  0.051697,
+                        "first_s":  0.0513067,
+                        "total_s":  0.051346,
                         "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
                     },
                     {
                         "q":  "Who won the 2018 World Cup?",
                         "covered":  false,
                         "ok":  true,
-                        "first_s":  0.0537915,
-                        "total_s":  0.0538357,
+                        "first_s":  0.0557872,
+                        "total_s":  0.0558373,
                         "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
                     },
                     {
                         "q":  "How do I bake sourdough bread?",
                         "covered":  false,
                         "ok":  true,
-                        "first_s":  0.0558379,
-                        "total_s":  0.0558858,
+                        "first_s":  0.0602523,
+                        "total_s":  0.0603091,
                         "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
                     },
                     {
                         "q":  "What is the boiling point of mercury?",
                         "covered":  false,
                         "ok":  true,
-                        "first_s":  0.0549575,
-                        "total_s":  0.0549986,
+                        "first_s":  0.0500627,
+                        "total_s":  0.0500985,
                         "answer":  "Your vault doesn\u0027t cover this yet. I couldn\u0027t find a topic note about this. Add a file that covers it in Library and I\u0027ll be able to answer."
                     }
                 ],
     "idle_mb":  9.5,
-    "peak_mb":  18.2,
+    "peak_mb":  18.7,
     "ollama_mb":  {
                       "qwen3.5:0.8b":  533,
                       "nomic-embed-text:latest":  371

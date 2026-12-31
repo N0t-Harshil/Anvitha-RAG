@@ -32,7 +32,6 @@
     "strong_score": 0.65,
     "llm_pick": false,
     "keep_ratio": 0.8,
-    "max_context_words": 1800,
     "history_turns": 3
   },
   "server": {

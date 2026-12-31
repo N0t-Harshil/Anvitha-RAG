@@ -193,6 +193,7 @@ pub fn strip_citations(text: &str) -> String {
     CITE_SPACED.replace_all(text, "").into_owned()
 }
 
+regex!(PREAMBLE, r"(?i)^(based on|according to) [^,\n]{0,90}\b(context|documents?|text|vault|sources?|excerpts?)\b[^,\n]{0,30}, *");
 regex!(
     REFUSAL,
     r"(?i)\bnot in (the |these |this |your )?(provided )?(documents?|context|text|vault|sources?)\b|\bnot (mentioned|provided|specified|stated|included|available|covered|found)\b|\b(context|documents?|text|vault)\b[^.]{0,60}\b(does not|doesn't|do not|don't)\b|\bno (information|mention|data)\b|\bcannot (be )?(answer|determin|find|tell)"
@@ -306,6 +307,12 @@ pub fn ground_answer(answer: &str, context: &str) -> (String, Vec<String>) {
     if answer.trim().starts_with(NOT_IN_VAULT) {
         return (NOT_IN_VAULT.into(), vec![]);
     }
+    // "Based on the context provided, ..." is not a claim, and its words would count against the sentence.
+    let mut answer = PREAMBLE.replace(answer.trim(), "").into_owned();
+    if let Some(first) = answer.chars().next().filter(|c| c.is_lowercase()) {
+        answer.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
+    }
+    let answer = answer.as_str();
     let ctx = Context {
         text: context,
         tokens: content_tokens(context),
@@ -315,6 +322,14 @@ pub fn ground_answer(answer: &str, context: &str) -> (String, Vec<String>) {
             .map(content_tokens)
             .collect(),
     };
+    // A bare "Silicon." or "45600 kWh" has too few words to score: keep it only if one line of a passage has those words.
+    let short = strip_citations(answer).trim().trim_end_matches('.').trim().to_string();
+    if !short.is_empty() && !short.contains('\n') && content_tokens(&short).len() < 3 {
+        return match quoted_in(&short, context) {
+            Some(cite) => (format!("{short} {cite}."), vec![]),
+            None => (NOT_IN_VAULT.into(), vec![short]),
+        };
+    }
     let mut removed: Vec<String> = vec![];
     let mut out: Vec<String> = vec![];
     for line in answer.lines() {
@@ -353,6 +368,30 @@ pub fn ground_answer(answer: &str, context: &str) -> (String, Vec<String>) {
         return (NOT_IN_VAULT.into(), removed);
     }
     (add_missing_citations(&text, context), removed)
+}
+
+/// The citation of the first line holding every one of these words ("16 kW" matches "Capacity kW: 16").
+fn quoted_in(words: &str, context: &str) -> Option<String> {
+    // Word by word, so that "3" finds "three".
+    const NUMBERS: [&str; 10] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+    let norm = |t: &str| -> Vec<String> {
+        t.replace(',', "")
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric() && c != '.')
+            .map(|w| w.trim_matches('.'))
+            .filter(|w| !w.is_empty())
+            .map(|w| NUMBERS.iter().position(|n| *n == w).map_or_else(|| w.to_string(), |i| (i + 1).to_string()))
+            .collect()
+    };
+    let wanted = norm(words);
+    if wanted.is_empty() {
+        return None;
+    }
+    let line = context.lines().find(|l| {
+        let have = norm(&strip_citations(l));
+        wanted.iter().all(|w| have.contains(w))
+    })?;
+    CITE.find(line).map(|c| c.as_str().to_string())
 }
 
 /// Attach [n] to factual sentences the model left uncited, from the vault fact they match best.
@@ -467,6 +506,17 @@ mod tests {
         ]);
         assert_eq!(out[0].facts.len(), 1);
         assert!(out[1].facts.iter().any(|f| f.text == "Subsidies cut solar costs by 80 percent."));
+    }
+
+    #[test]
+    fn a_very_short_answer_is_kept_only_when_a_passage_says_it() {
+        let ctx = "- Cells are built from silicon. [1]\n- Annual output kWh: 45,600. [2]";
+        assert_eq!(ground_answer("Silicon.", ctx).0, "Silicon [1].");
+        assert_eq!(ground_answer("45600 kWh", ctx).0, "45600 kWh [2].");
+        assert_eq!(ground_answer("Copper.", ctx).0, NOT_IN_VAULT);
+        assert_eq!(ground_answer("3", "- Turbines have three blades. [1]").0, "3 [1].");
+        let said = ground_answer("Based on the context provided, cells are built from silicon [1].", ctx).0;
+        assert_eq!(said, "Cells are built from silicon [1].");
     }
 
     #[test]

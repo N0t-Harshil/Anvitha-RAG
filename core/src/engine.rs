@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use crate::llm::{self, Chat, Embed, HttpChat, HttpEmbed, Message};
 use crate::read;
 use crate::rules::{self, Extracted, NOT_IN_VAULT};
-use crate::text::{self, content_tokens, Page, Section};
+use crate::text::{self, content_tokens, Page, Section, Tokens};
 use crate::vault::{
     now_stamp, sha256_hex, title_key, Citation, Fact, NoteChange, SourceNote, TopicNote, Vault, ORIGINALS_DIR, SOURCE_PREFIX,
 };
@@ -30,31 +30,14 @@ use crate::db;
 pub type Emit<'a> = &'a (dyn Fn(Value) + Send + Sync);
 
 /// Deliberately short: of the wordings tried, a small model admits most often with this one that it cannot answer.
-const ANSWERABLE: &str = "Answer ONLY from the context below. If the context does not contain the answer, reply \
-    that it is not in the documents. Never use outside knowledge. Answer concisely.";
-
-/// The original passages behind the chosen notes. Shown note bullets instead, a small model talks about
-/// related facts rather than saying it does not know.
-fn answerable_prompt(question: &str, history: &[Value], notes: &[&Ranked], sources: &[SourceRef]) -> String {
-    let mut text = sources.iter().map(|s| s.page_text.as_str()).collect::<Vec<_>>().join("\n\n");
-    let passages = content_tokens(&text);
-    // Facts typed or edited by hand are not in any passage, so they go in beside them.
-    for fact in notes.iter().flat_map(|r| &r.note.facts) {
-        if text::support_score(&fact.text, &passages) < 0.8 {
-            text.push('\n');
-            text.push_str(&fact.text);
-        }
-    }
-    let earlier = history
-        .last()
-        .filter(|_| rules::is_follow_up(question))
-        .map(|h| format!("EARLIER QUESTION: {}\n", h["user_query"].as_str().unwrap_or("")))
-        .unwrap_or_default();
-    format!("CONTEXT:\n{text}\n\n{earlier}QUESTION: {question}")
-}
+const ANSWER_RULES: &str = "Answer ONLY from the context below. If the context does not contain the answer, reply \
+    that it is not in the documents. Never use outside knowledge.";
+/// Passages of the files an answer is written from.
+const PASSAGES: usize = 4;
+const PASSAGE_WORDS: usize = 400;
 
 pub const ANSWER_STYLES: [(&str, &str); 5] = [
-    ("concise", "Answer in 2-5 sentences."),
+    ("concise", "Answer concisely."),
     ("detailed", "Give a thorough answer with short paragraphs."),
     ("bullets", "Answer as a short bulleted list."),
     ("step-by-step", "Answer as numbered steps."),
@@ -69,7 +52,7 @@ pub fn default_config() -> Value {
         "ingest": {"section_words": 400, "max_topics_per_section": 4, "max_facts_per_topic": 6,
                    "min_fact_support": 0.6, "merge_threshold": 0.86, "link_threshold": 0.72, "fact_link_threshold": 0.86, "max_related": 8},
         "answer": {"style": "concise", "candidates": 6, "max_notes": 3, "min_score": 0.42, "strong_score": 0.65,
-                   "llm_pick": false, "keep_ratio": 0.8, "max_context_words": 1800, "history_turns": 3},
+                   "llm_pick": false, "keep_ratio": 0.8, "history_turns": 3},
         "server": {"host": "127.0.0.1", "port": 7860, "open_browser": true}
     })
 }
@@ -1118,36 +1101,16 @@ impl Engine {
         };
         emit(json!({"type": "notes", "notes": refs}));
 
-        let max_words = cfg["max_context_words"].as_u64().unwrap_or(1800) as usize;
-        let (context, mut sources) = self.build_context(question, &chosen, max_words)?;
+        let (context, check, mut sources) = self.build_context(question, &history, &chosen).await?;
 
-        // Being about the same subject is not enough: first ask whether the files answer this question.
-        emit(json!({"type": "status", "message": "Checking the notes answer this"}));
-        let asked = answerable_prompt(question, &history, &chosen, &sources);
-        if rules::is_refusal(&llm.complete(ANSWERABLE, &asked, None, 80).await?) {
-            let answer = format!("{NOT_IN_VAULT} I found notes on the subject, but they don't answer this.");
-            let id = self.save_conversation(&session, question, &answer, &refs, &[], &llm.label(), started, &[])?;
-            emit(json!({"type": "token", "text": answer}));
-            let done = json!({"type": "done", "answer": answer, "citations": [], "notes": refs, "conversation_id": id,
-                              "session_id": session, "latency_ms": started.elapsed().as_millis() as u64});
-            emit(done.clone());
-            return Ok(done);
-        }
-        let system = format!(
-            "You are ANVITHA, an assistant that answers ONLY from the user's knowledge vault shown below. \
-             The vault notes and source excerpts are the only facts you may use. Every sentence that states a fact \
-             must end with the number of its source in square brackets, like [1] or [2][3]. \
-             If the vault does not contain the answer, reply exactly: \"{NOT_IN_VAULT}\" \
-             Never use outside knowledge and never invent sources. {}",
-            style.1
-        );
+        let system = format!("{ANSWER_RULES} {}", style.1);
         let mut messages = vec![];
         for turn in &history {
             let answer = rules::strip_citations(turn["answer"].as_str().unwrap_or(""));
             messages.push(Message { role: "user", content: turn["user_query"].as_str().unwrap_or("").into() });
             messages.push(Message { role: "assistant", content: answer.chars().take(800).collect() });
         }
-        messages.push(Message { role: "user", content: format!("VAULT:\n{context}\n\nQUESTION: {question}") });
+        messages.push(Message { role: "user", content: format!("CONTEXT:\n{context}\n\nQUESTION: {question}") });
 
         emit(json!({"type": "status", "message": format!("Writing with {}", llm.model())}));
         let mut raw = String::new();
@@ -1157,7 +1120,11 @@ impl Engine {
         })
         .await?;
 
-        let (answer, removed) = rules::ground_answer(&rules::tidy_answer(&raw, sources.len()), &context);
+        let (mut answer, removed) = rules::ground_answer(&rules::tidy_answer(&raw, sources.len()), &check);
+        // "Not in the documents" is the model saying so; show it the same way as any other refusal.
+        if rules::is_refusal(raw.split(['.', '\n']).next().unwrap_or("")) {
+            answer = format!("{NOT_IN_VAULT} I found notes on the subject, but your files don't answer this.");
+        }
         let used = rules::cited_numbers(&answer, sources.len());
         // Show the passage that supports what the answer actually says.
         for &i in &used {
@@ -1244,78 +1211,126 @@ impl Engine {
         Ok((ranked, strongest, top > 0.0))
     }
 
-    fn build_context(&self, question: &str, notes: &[&Ranked], max_words: usize) -> Result<(String, Vec<SourceRef>)> {
-        let db = self.db();
-        let question_tokens = content_tokens(question);
-        let mut sources: Vec<SourceRef> = vec![];
-        let mut index: Vec<Citation> = vec![];
-        let mut blocks = vec![];
-        let mut words = 0;
-
-        let mut number = |c: &Citation, fact: &str, sources: &mut Vec<SourceRef>| -> Result<usize> {
-            if let Some(i) = index.iter().position(|x| x == c) {
-                return Ok(i + 1);
-            }
-            let file: Option<(i64, bool, String)> = db
-                .query_row(
-                    "SELECT id, IFNULL(stored_name,'') <> '', IFNULL(kind,'pdf') FROM files WHERE filename=?1 \
-                     ORDER BY id DESC",
-                    [&c.source],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                )
-                .optional()?;
-            let page_text: String = match (&file, c.page) {
-                (Some((id, _, _)), Some(page)) => db
-                    .query_row("SELECT text FROM pages WHERE file_id=?1 AND page_num=?2", params![id, page], |r| r.get(0))
-                    .optional()?
-                    .unwrap_or_default(),
-                _ => String::new(),
-            };
-            let excerpt = text::best_excerpt(&format!("{question} {question} {fact}"), &page_text);
-            let available = file.as_ref().is_some_and(|f| f.1);
-            let kind = file.map_or_else(|| "pdf".to_string(), |f| f.2);
-            sources.push(SourceRef {
-                json: json!({"file": c.source, "page": c.page, "excerpt": excerpt, "available": available, "kind": kind}),
-                page_text,
-            });
-            index.push(c.clone());
-            Ok(index.len())
+    /// The passages closest to the question, by meaning and by keywords (reciprocal rank fusion). Returns what
+    /// the model reads, the same text one claim per line for the grounding check, and the numbered sources.
+    async fn build_context(&self, question: &str, history: &[Value], notes: &[&Ranked])
+        -> Result<(String, String, Vec<SourceRef>)> {
+        let (_, embed) = self.require_models()?;
+        let passages = self.passages()?;
+        let query = match history.last().filter(|_| rules::is_follow_up(question)) {
+            Some(last) => format!("{} {question}", last["user_query"].as_str().unwrap_or("")),
+            None => question.to_string(),
         };
 
-        for ranked in notes {
-            let mut facts: Vec<&Fact> = ranked.note.facts.iter().collect();
-            facts.sort_by_key(|f| std::cmp::Reverse(question_tokens.intersection(&content_tokens(&f.text)).count()));
-            let mut lines = vec![format!("## {}", ranked.note.title), ranked.note.summary.clone()];
-            for fact in facts.into_iter().take(14) {
-                let mut nums = String::new();
-                for c in fact.citations.iter().take(3) {
-                    nums.push_str(&format!("[{}]", number(c, &fact.text, &mut sources)?));
+        // Each passage is embedded once and remembered; vectors of removed files are dropped.
+        let keys: Vec<String> = passages
+            .iter()
+            .map(|p| sha256_hex(format!("{}\n{}", embed.label(), p.text).as_bytes()))
+            .collect();
+        let mut vectors: HashMap<String, Vec<f32>> = {
+            let db = self.db();
+            let mut stmt = db.prepare("SELECT key, vector FROM passage_vectors")?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, db::floats(&r.get::<_, Vec<u8>>(1)?))))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let missing: Vec<usize> = (0..passages.len()).filter(|&i| !vectors.contains_key(&keys[i])).collect();
+        if !missing.is_empty() {
+            let texts: Vec<String> = missing.iter().map(|&i| passages[i].text.clone()).collect();
+            let new = embed.embed(&texts, false).await?;
+            let db = self.db();
+            for (&i, v) in missing.iter().zip(new) {
+                db.execute(
+                    "INSERT OR REPLACE INTO passage_vectors (key, vector) VALUES (?1, ?2)",
+                    params![keys[i], db::blob(std::slice::from_ref(&v))],
+                )?;
+                vectors.insert(keys[i].clone(), v);
+            }
+        }
+        {
+            let live: HashSet<&String> = keys.iter().collect();
+            let db = self.db();
+            for dead in vectors.keys().filter(|k| !live.contains(k)) {
+                db.execute("DELETE FROM passage_vectors WHERE key=?1", [dead])?;
+            }
+        }
+
+        let q = embed.embed(std::slice::from_ref(&query), true).await?.remove(0);
+        let meaning: Vec<f64> = keys.iter().map(|k| dot(&vectors[k], &q)).collect();
+        let corpus: Vec<Vec<String>> = passages.iter().map(|p| text::tokenize(&p.text)).collect();
+        let words = rules::bm25(&corpus, &text::tokenize(&query));
+        let rank = |scores: &[f64]| {
+            let mut order: Vec<usize> = (0..scores.len()).collect();
+            order.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
+            let mut rank = vec![0; scores.len()];
+            order.iter().enumerate().for_each(|(r, &i)| rank[i] = r);
+            rank
+        };
+        let (by_meaning, by_words) = (rank(&meaning), rank(&words));
+        let fused: Vec<f64> = (0..passages.len())
+            .map(|i| 1.0 / (60.0 + by_meaning[i] as f64) + 1.0 / (60.0 + by_words[i] as f64))
+            .collect();
+        let mut order: Vec<usize> = (0..passages.len()).collect();
+        order.sort_by(|&a, &b| fused[b].total_cmp(&fused[a]));
+
+        let mut sources = vec![];
+        let (mut blocks, mut check) = (vec![], vec![]);
+        for &i in order.iter().take(PASSAGES) {
+            let p = &passages[i];
+            let n = sources.len() + 1;
+            blocks.push(format!("({})\n{}", p.file, p.text));
+            check.extend(claims(&p.text, n));
+            sources.push(SourceRef {
+                json: json!({"file": p.file, "page": p.page, "excerpt": text::best_excerpt(&query, &p.text),
+                             "available": p.available, "kind": p.kind}),
+                page_text: p.text.clone(),
+            });
+        }
+
+        // Facts typed or edited by hand are in no file, so the chosen notes add them.
+        let pages: Vec<(Tokens, &str)> = passages.iter().map(|p| (content_tokens(&p.text), p.text.as_str())).collect();
+        for fact in notes.iter().flat_map(|r| &r.note.facts) {
+            let in_files = pages.iter().any(|(tokens, page)| {
+                text::support_score(&fact.text, tokens) >= 0.6 && text::numbers_supported(&fact.text, page)
+            });
+            if !in_files {
+                let cited = fact.citations.first().and_then(|c| {
+                    sources.iter().position(|s| s.json["file"] == c.source.as_str()).map(|i| i + 1)
+                });
+                blocks.push(fact.text.clone());
+                check.push(match cited {
+                    Some(n) => format!("- {} [{n}]", fact.text),
+                    None => format!("- {}", fact.text),
+                });
+            }
+        }
+        Ok((blocks.join("\n\n"), check.join("\n"), sources))
+    }
+
+    /// Every stored page, in pieces small enough to put several in front of the model.
+    fn passages(&self) -> Result<Vec<Passage>> {
+        let db = self.db();
+        let mut stmt = db.prepare(
+            "SELECT f.filename, p.page_num, p.text, IFNULL(f.stored_name,'') <> '', IFNULL(f.kind,'pdf') \
+             FROM pages p JOIN files f ON f.id = p.file_id ORDER BY f.id, p.page_num",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?, r.get(3)?, r.get::<_, String>(4)?))
+        })?;
+        let mut out = vec![];
+        for row in rows {
+            let (file, page, text, available, kind) = row?;
+            let mut piece = String::new();
+            let mut lines = text.lines().peekable();
+            while let Some(line) = lines.next() {
+                piece.push_str(line);
+                piece.push('\n');
+                if (text::word_count(&piece) >= PASSAGE_WORDS || lines.peek().is_none()) && !piece.trim().is_empty() {
+                    out.push(Passage { file: file.clone(), page, text: std::mem::take(&mut piece).trim().to_string(),
+                                       available, kind: kind.clone() });
                 }
-                lines.push(format!("- {} {nums}", fact.text));
-            }
-            let block = lines.join("\n");
-            words += text::word_count(&block);
-            blocks.push(block);
-            if words > max_words {
-                break;
             }
         }
-        let mut excerpts = vec![String::new(), "SOURCE EXCERPTS (from the original files):".to_string()];
-        for (i, s) in sources.iter().enumerate() {
-            let excerpt = s.json["excerpt"].as_str().unwrap_or("");
-            if !excerpt.is_empty() && (words as f64) < max_words as f64 * 1.4 {
-                let unit = match s.json["kind"].as_str() {
-                    Some("pdf") => "p.",
-                    Some("slides") => "slide ",
-                    _ => "part ",
-                };
-                let file = s.json["file"].as_str().unwrap_or("");
-                let line = format!("[{}] {file} {unit}{}: \"{excerpt}\"", i + 1, s.json["page"]);
-                words += text::word_count(&line);
-                excerpts.push(line);
-            }
-        }
-        Ok((format!("{}\n{}", blocks.join("\n\n"), excerpts.join("\n")), sources))
+        Ok(out)
     }
 
     // ------------------------------------------------------------------
@@ -1568,6 +1583,23 @@ struct Merged {
     created: usize,
     merged: usize,
     facts: usize,
+}
+
+struct Passage {
+    file: String,
+    page: i64,
+    text: String,
+    available: bool,
+    kind: String,
+}
+
+/// One line per sentence, tagged with its source, which is how the grounding check reads evidence.
+fn claims(passage: &str, n: usize) -> Vec<String> {
+    passage
+        .lines()
+        .flat_map(|line| text::split_after(line, &['.', '!', '?'], "\"'(["))
+        .map(|sentence| format!("- {} [{n}]", sentence.trim()))
+        .collect()
 }
 
 struct SourceRef {
