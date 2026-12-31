@@ -50,6 +50,10 @@ impl Chat for FakeChat {
     }
     async fn complete(&self, _s: &str, prompt: &str, _schema: Option<&Value>, _max: u32) -> Result<String> {
         self.calls.lock().unwrap().push(prompt.to_string());
+        if prompt.starts_with("CONTEXT:") {
+            let ask = if prompt.contains("cost") { "That is not in the documents." } else { "Panels use silicon." };
+            return Ok(ask.to_string());
+        }
         let reply = if prompt.contains("List the main topics") {
             let text = prompt.split("TEXT:\n\"\"\"\n").nth(1).unwrap_or("").split("\n\"\"\"").next().unwrap_or("");
             if text.contains("Panels are usually installed") {
@@ -238,7 +242,8 @@ async fn empty_vault_and_unrelated_questions_never_call_the_model() {
 
     rig.ingest("solar.txt", SOLAR_TEXT).await;
     let before = rig.chat.calls.lock().unwrap().len();
-    rig.engine.set_config("answer", "min_score", json!(0.42));
+    // The fake embeddings rate everything as similar, so require a shared word as well.
+    rig.engine.set_config("answer", "strong_score", json!(2.0));
     assert!(rig.ask("Who won the football world cup?").await["answer"].as_str().unwrap().contains(NOT_IN_VAULT));
     assert_eq!(rig.chat.calls.lock().unwrap().len(), before);
 }
@@ -274,4 +279,13 @@ async fn files_are_connected_and_every_line_has_a_source() {
     for topic in rig.engine.list_topics() {
         assert!(!rig.read(topic["path"].as_str().unwrap()).contains("solar.txt"));
     }
+}
+
+#[tokio::test]
+async fn an_on_topic_question_the_files_cannot_answer_is_refused() {
+    let rig = Rig::new();
+    rig.ingest("solar.txt", SOLAR_TEXT).await;
+    let done = rig.engine.ask("How much do solar panels cost?", None, None, &|_| {}).await.unwrap();
+    assert!(done["answer"].as_str().unwrap().starts_with(NOT_IN_VAULT), "{done}");
+    assert!(done["citations"].as_array().unwrap().is_empty());
 }

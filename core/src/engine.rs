@@ -29,6 +29,30 @@ use crate::db;
 
 pub type Emit<'a> = &'a (dyn Fn(Value) + Send + Sync);
 
+/// Deliberately short: of the wordings tried, a small model admits most often with this one that it cannot answer.
+const ANSWERABLE: &str = "Answer ONLY from the context below. If the context does not contain the answer, reply \
+    that it is not in the documents. Never use outside knowledge. Answer concisely.";
+
+/// The original passages behind the chosen notes. Shown note bullets instead, a small model talks about
+/// related facts rather than saying it does not know.
+fn answerable_prompt(question: &str, history: &[Value], notes: &[&Ranked], sources: &[SourceRef]) -> String {
+    let mut text = sources.iter().map(|s| s.page_text.as_str()).collect::<Vec<_>>().join("\n\n");
+    let passages = content_tokens(&text);
+    // Facts typed or edited by hand are not in any passage, so they go in beside them.
+    for fact in notes.iter().flat_map(|r| &r.note.facts) {
+        if text::support_score(&fact.text, &passages) < 0.8 {
+            text.push('\n');
+            text.push_str(&fact.text);
+        }
+    }
+    let earlier = history
+        .last()
+        .filter(|_| rules::is_follow_up(question))
+        .map(|h| format!("EARLIER QUESTION: {}\n", h["user_query"].as_str().unwrap_or("")))
+        .unwrap_or_default();
+    format!("CONTEXT:\n{text}\n\n{earlier}QUESTION: {question}")
+}
+
 pub const ANSWER_STYLES: [(&str, &str); 5] = [
     ("concise", "Answer in 2-5 sentences."),
     ("detailed", "Give a thorough answer with short paragraphs."),
@@ -1096,6 +1120,19 @@ impl Engine {
 
         let max_words = cfg["max_context_words"].as_u64().unwrap_or(1800) as usize;
         let (context, mut sources) = self.build_context(question, &chosen, max_words)?;
+
+        // Being about the same subject is not enough: first ask whether the files answer this question.
+        emit(json!({"type": "status", "message": "Checking the notes answer this"}));
+        let asked = answerable_prompt(question, &history, &chosen, &sources);
+        if rules::is_refusal(&llm.complete(ANSWERABLE, &asked, None, 80).await?) {
+            let answer = format!("{NOT_IN_VAULT} I found notes on the subject, but they don't answer this.");
+            let id = self.save_conversation(&session, question, &answer, &refs, &[], &llm.label(), started, &[])?;
+            emit(json!({"type": "token", "text": answer}));
+            let done = json!({"type": "done", "answer": answer, "citations": [], "notes": refs, "conversation_id": id,
+                              "session_id": session, "latency_ms": started.elapsed().as_millis() as u64});
+            emit(done.clone());
+            return Ok(done);
+        }
         let system = format!(
             "You are ANVITHA, an assistant that answers ONLY from the user's knowledge vault shown below. \
              The vault notes and source excerpts are the only facts you may use. Every sentence that states a fact \

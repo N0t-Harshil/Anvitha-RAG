@@ -55,6 +55,8 @@ Home batteries store solar energy for the evening. ([[home-solar-guide.pdf#page=
 
 - Notes are ranked by meaning (the note and each fact) and by keywords.
 - If nothing is relevant it says so **without calling the model**.
+- If notes are on the subject, the model first checks that the original passages answer the question, and
+  otherwise says they don't.
 - After the model writes, every sentence and clause the vault does not support is removed, and you can see what was.
 - Citations open the original at the cited page.
 
@@ -98,6 +100,8 @@ Measured on one laptop (Intel i5-1135G7, 23.7 GB RAM, Windows 11, Ollama 0.40.6,
 
 What these numbers do and don't say:
 
+- **The speeds were measured before the answerability check was added.** It costs one more model call on every
+  question that reaches the model, so answers are now slower than shown.
 - **The desktop app with its window uses about 75 MB** of its own memory: the program itself is about 5 MB and
   the rest is the Windows web view that draws the screen. The Python version's 60 MB was a server only; you also
   needed a browser tab, which was not measured.
@@ -115,30 +119,28 @@ The same nine sample files, the same two models and 48 questions for every syste
 23 the files answer, 20 **trap questions** that are on the right subject but answered nowhere in the files, and
 5 unrelated ones.
 
-**This is one run**, on a very small set of files. The other two planned runs were stopped when the laptop ran
-low on memory, so treat small differences as noise.
+**This is one run** on a very small set of files, so treat differences of a few answers as noise.
 
 | | Answered a trap (of 20) | Answered an unrelated question (of 5) | Answers with a number found in no file | Correct (of 23) |
 |---|---|---|---|---|
 | Model alone, no retrieval | 15 | 5 | 23 | 6 |
-| Chunk RAG (embedding search) | **2** | 3 | 1 | 23 |
-| Hybrid RAG (embeddings + BM25) | **2** | 2 | 1 | 23 |
-| ANVITHA without the check | 14 | 2 | 4 | 23 |
-| ANVITHA | 14 | **1** | **0** | 23 |
+| Chunk RAG (embedding search) | **2** | 3 | 1 | **23** |
+| Hybrid RAG (embeddings + BM25) | **2** | 2 | 1 | **23** |
+| ANVITHA | 6 | **1** | **0** | 19 |
+| *ANVITHA before the answerability check* | *14* | *1* | *0* | *23* |
 
-**What ANVITHA does well:** it answered every covered question, it put no number in an answer that was not in
-the files, and it refused 4 of 5 unrelated questions.
+**Plain RAG is still better on this test.** ANVITHA puts no invented number in an answer and turns away unrelated
+questions well, but it answers more trap questions and misses more covered ones.
 
-**Where it loses, clearly:** on trap questions it is much worse than plain RAG. Reading its 14 answers by hand:
+- **Trap questions** were the big weakness: 14 of 20 answered. ANVITHA now first asks the model whether the original
+  passages answer the question, which brought this to 6. Those still answered mostly state true facts that miss
+  the point.
+- **Covered questions:** 19 of 23, down from 23. One miss is the new check refusing a question the files answer.
+  The other three come from answering out of the notes' facts and short excerpts: what the model picks out of
+  your files when it builds the notes differs from build to build, and a skipped fact can be missed.
 
-- 3 state something false (for example a weight for a solar panel that no file gives).
-- 9 state true facts from the files that do not answer the question, as if they did.
-- 2 are really refusals that the automatic scoring missed.
-
-For chunk and hybrid RAG, each of the 2 is one false statement and one off-target one. The likely reason: ANVITHA's
-check asks whether a sentence is **supported** by the vault, not whether it **answers the question**, and with its
-notes in front of it this small model talks about them instead of saying it does not know. Fixing that is the
-first thing to do next. No larger model was measured.
+The check was chosen on a separate set of practice questions, but the problem it fixes was found with these 48,
+so they are not a fully unseen test. No larger model was measured.
 
 "Chunk RAG" and "Hybrid RAG" are plain versions written for this test (top 4 sections, strict prompt), not other
 products. All answers are saved in `bench/results/`. Run it: `python bench/compare.py` (needs Python; `--resume`
@@ -201,7 +203,8 @@ file ─► skip if already added ─► copy to originals/ ─► read pages �
      ─► merge with existing topics ─► link by meaning, with the connecting fact
      ─► topics/, sources/, sections/, index.md, connections.md, log.md
 
-question ─► score notes ─► nothing relevant? refuse ─► facts + page excerpts to the model
+question ─► score notes ─► nothing relevant? refuse ─► do the passages answer it? no: say so
+         ─► facts + page excerpts to the model
          ─► stream ─► remove unsupported parts ─► repair citations
 ```
 
@@ -228,7 +231,7 @@ The look is described in [DESIGN.md](DESIGN.md), the decisions in
 
 ## Known limitations
 
-- **A question the files almost cover can get an answer that misses the point** instead of "not in your vault".
+- **A question the files almost cover can still get an answer that misses the point** instead of "not in your vault".
   See the comparison above.
 - **Small models make small mistakes.** With `qwen3.5:0.8b` a fact is sometimes filed under the wrong topic,
   and an answer can combine true statements badly. The check works on words and numbers, not meaning. A larger

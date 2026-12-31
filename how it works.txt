@@ -19,6 +19,7 @@ In short:
 2. Asking a question
    - Topic notes are scored by meaning (the note and each of its facts) and by keywords.
    - If nothing is relevant, ANVITHA says so without calling the model.
+   - The model then checks that the original passages answer the question; if not, ANVITHA says so.
    - The best notes and excerpts from the cited pages are sent to the model.
    - Code removes any sentence or clause that the vault does not support, and fixes citations.
 

@@ -22,8 +22,8 @@ knowledge vault and answers questions only from it, with page-level citations an
   independently.
 - Covered the engine with 34 tests using a scripted fake model (no model server needed).
 
-- Benchmarked against chunk and hybrid RAG: all 23 covered questions answered and no invented numbers, but
-  worse than both on near-miss questions (14 of 20 answered against 2), which is the next thing to fix.
+- Built a hallucination benchmark against chunk and hybrid RAG, found near-miss questions were the weak spot, and
+  cut wrong answers to them from 14 of 20 to 6 with an answerability check (plain RAG still scored better, at 2).
 
 ## Skills shown
 

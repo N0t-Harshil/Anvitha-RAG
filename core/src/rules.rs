@@ -193,6 +193,16 @@ pub fn strip_citations(text: &str) -> String {
     CITE_SPACED.replace_all(text, "").into_owned()
 }
 
+regex!(
+    REFUSAL,
+    r"(?i)\bnot in (the |these |this |your )?(provided )?(documents?|context|text|vault|sources?)\b|\bnot (mentioned|provided|specified|stated|included|available|covered|found)\b|\b(context|documents?|text|vault)\b[^.]{0,60}\b(does not|doesn't|do not|don't)\b|\bno (information|mention|data)\b|\bcannot (be )?(answer|determin|find|tell)"
+);
+
+/// True when the model says the passages do not answer the question.
+pub fn is_refusal(reply: &str) -> bool {
+    REFUSAL.is_match(reply)
+}
+
 pub fn cited_numbers(answer: &str, sources: usize) -> Vec<usize> {
     let mut out: Vec<usize> =
         CITE.captures_iter(answer).filter_map(|c| c[1].parse().ok()).filter(|n| *n >= 1 && *n <= sources).collect();
