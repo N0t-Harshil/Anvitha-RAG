@@ -13,8 +13,8 @@ sheet row or part of an original file.
 - Each section of a file is also written to its own `.md` file, linked from the file's source note. Retrieval
   does not read these; splitting files does not by itself reduce made-up answers, the grounding checks do.
 - `log.md` records every change: when, who (system and model, or user), and what was added or removed.
-- Answers come **only** from the user's files and notes. The notes gate relevance; the answer is written from the
-  original passages. No outside knowledge and no fallback model.
+- Answers come **only** from the user's files and notes. Notes or passages must show the question is relevant; the answer is
+  written from the original passages. No outside knowledge and no fallback model.
 - A desktop program in Rust. The engine (`core/`) has no interface code; the shell (`app/`) has no logic.
 - No local web server: the screen calls the engine through Tauri, so no port is open.
 
@@ -67,7 +67,7 @@ of 20 characters), so that tables and forms are not split.
 ## Answering
 
 1. Score notes by embedding cosine (best of the note and each fact) × 0.75 plus BM25 × 0.25, times feedback weight.
-2. If nothing passes the relevance gate, say the vault does not cover it. No model call.
+2. If neither the notes nor the passages pass the relevance gate, say the vault does not cover it. No model call.
 3. Rank passages of the stored pages (at most 400 words each) by embedding and BM25, fused by reciprocal rank;
    take four. Add facts of the chosen notes that no page contains (typed or edited by hand).
 4. Stream the answer under a short instruction: a longer one, or note bullets as context, made a small model

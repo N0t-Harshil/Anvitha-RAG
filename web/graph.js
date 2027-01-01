@@ -20,7 +20,7 @@
     let hover = null, drag = null, panning = null, alpha = 1, raf = 0, autoFit = true, query = "", pinned = null;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    function radius(n) { return n.type === "source" ? 6 : 3.5 + Math.min(9, Math.sqrt(n.size || 1) * 1.6); }
+    function radius(n) { return n.type === "hub" ? (n.id === "Backbone" ? 11 : 7) : n.type === "source" ? 6 : 3.5 + Math.min(9, Math.sqrt(n.size || 1) * 1.6); }
 
     function resize() {
       const r = canvas.getBoundingClientRect();
@@ -46,7 +46,7 @@
       for (const e of edges) {
         const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y;
         const d = Math.sqrt(dx * dx + dy * dy) || 1;
-        const want = e.type === "source" ? 110 : 70;
+        const want = e.type === "map" ? 180 : e.type === "source" ? 110 : e.type === "link" ? 140 : 70;
         const f = (d - want) * 0.012;
         const fx = (dx / d) * f, fy = (dy / d) * f;
         e.a.vx += fx; e.a.vy += fy; e.b.vx -= fx; e.b.vy -= fy;
@@ -89,8 +89,9 @@
       for (const e of edges) {
         const [x1, y1] = toScreen(e.a), [x2, y2] = toScreen(e.b);
         const on = focus && (e.a === focus || e.b === focus);
-        ctx.strokeStyle = on ? (e.type === "source" ? amber : cyan) : line;
-        ctx.globalAlpha = (focus && !on) || (query && !(matches(e.a) && matches(e.b))) ? 0.18 : e.type === "source" ? 0.55 : 0.9;
+        const file = e.type === "source" || e.type === "link";
+        ctx.strokeStyle = on ? (file ? amber : cyan) : e.type === "map" ? ink3 : e.type === "link" ? amber : line;
+        ctx.globalAlpha = (focus && !on) || (query && !(matches(e.a) && matches(e.b))) ? 0.18 : e.type === "source" ? 0.55 : e.type === "map" ? 0.4 : e.type === "link" ? 0.5 : 0.9;
         ctx.setLineDash(e.type === "source" ? [3, 4] : []);
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       }
@@ -100,15 +101,16 @@
         const r = radius(n) * Math.max(0.7, Math.min(1.6, view.k));
         const dim = (focus && n !== focus && !(lit && lit.has(n.id))) || !matches(n);
         ctx.globalAlpha = dim ? 0.3 : 1;
-        ctx.fillStyle = n.type === "source" ? amber : cyan;
+        ctx.fillStyle = n.type === "source" ? amber : n.type === "hub" ? ink : cyan;
         ctx.beginPath();
-        if (n.type === "source") ctx.rect(x - r, y - r, r * 2, r * 2); else ctx.arc(x, y, r, 0, Math.PI * 2);
+        if (n.type === "hub") { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); }
+        else if (n.type === "source") ctx.rect(x - r, y - r, r * 2, r * 2); else ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
         if (n === focus) { ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.stroke(); ctx.lineWidth = 1; }
-        const showLabel = n === focus || (lit && lit.has(n.id)) || (query && matches(n)) || view.k > 1.15 || n.type === "source" || (n.size || 0) >= 6 || nodes.length < 40;
+        const showLabel = n === focus || (lit && lit.has(n.id)) || (query && matches(n)) || view.k > 1.15 || n.type === "source" || n.type === "hub" || (n.size || 0) >= 6 || nodes.length < 40;
         if (showLabel) {
-          ctx.font = `${n.type === "source" ? 600 : 400} 12px "Overpass Mono", monospace`;
-          ctx.fillStyle = n === focus ? ink : n.type === "source" ? amber : ink3;
+          ctx.font = `${n.type === "topic" ? 400 : 600} 12px "Overpass Mono", monospace`;
+          ctx.fillStyle = n === focus || n.type === "hub" ? ink : n.type === "source" ? amber : ink3;
           ctx.fillText(n.type === "source" ? n.id.replace(/^Source - /, "") : n.id, x + r + 5, y + 4);
         }
       }

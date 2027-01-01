@@ -289,3 +289,63 @@ async fn an_on_topic_question_the_files_cannot_answer_is_refused() {
     assert!(done["answer"].as_str().unwrap().starts_with(NOT_IN_VAULT), "{done}");
     assert!(done["citations"].as_array().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_file_that_produced_no_notes_is_still_answerable() {
+    let rig = Rig::new();
+    // The fake model returns no topics for this text, as a small model sometimes does.
+    rig.ingest("cells.txt", "Photovoltaic cells made of silicon turn sunlight into electricity in solar panels.").await;
+    assert!(rig.engine.list_topics().is_empty());
+    let done = rig.ask("What do solar panels do?").await;
+    assert!(!done["answer"].as_str().unwrap().starts_with(NOT_IN_VAULT), "{done}");
+    assert_eq!(done["citations"][0]["file"], "cells.txt");
+}
+
+struct NeverHolds;
+
+impl anvitha_core::checker::Judge for NeverHolds {
+    fn holds(&self, _question: &str, _passage: &str) -> Result<bool> {
+        Ok(false)
+    }
+}
+
+#[tokio::test]
+async fn a_failed_answer_check_refuses_without_asking_the_chat_model_unless_switched_off() {
+    let rig = Rig::new();
+    rig.ingest("cells.txt", "Photovoltaic cells made of silicon turn sunlight into electricity in solar panels.").await;
+    rig.engine.set_judge(Arc::new(NeverHolds));
+    let done = rig.ask("What do solar panels do?").await;
+    assert!(done["answer"].as_str().unwrap().starts_with(NOT_IN_VAULT), "{done}");
+    assert_eq!(done["citations"], json!([]));
+
+    rig.engine.update_settings(&json!({"answer": {"only_from_files": false}})).unwrap();
+    rig.engine.set_models(Arc::new(FakeChat::default()), Arc::new(FakeEmbed));
+    let done = rig.ask("What do solar panels do?").await;
+    assert_eq!(done["citations"][0]["file"], "cells.txt", "{done}");
+}
+
+#[tokio::test]
+async fn a_correction_is_remembered_and_the_map_follows_the_files() {
+    let rig = Rig::new();
+    rig.ingest("cells.txt", "Photovoltaic cells made of silicon turn sunlight into electricity in solar panels.").await;
+    let map = || std::fs::read_to_string(rig.engine.vault_dir.join("backbone.md")).unwrap();
+    assert!(map().contains("## cells.txt"), "{}", map());
+
+    let first = rig.ask("What do solar panels do?").await;
+    rig.engine.correct(first["conversation_id"].as_i64().unwrap(), "They charge the school battery.").await.unwrap();
+    assert!(map().contains("What do solar panels do?"));
+    // The file produced no topics, and is still on the graph, hanging from the backbone.
+    let graph = rig.engine.graph();
+    let has = |a: &str, b: &str| graph["edges"].as_array().unwrap().iter().any(|e| e["source"] == a && e["target"] == b);
+    assert!(has("Backbone", "Source - cells") && has("Backbone", "Lessons") && has("Backbone", "Index"), "{graph}");
+    let again = rig.ask("what do solar panels do").await;
+    assert!(again["answer"].as_str().unwrap().starts_with("They charge the school battery."), "{again}");
+    assert!(again["answer"].as_str().unwrap().contains("From your correction"));
+    // Asking and answering on their own teach it nothing.
+    let lessons = std::fs::read_to_string(rig.engine.vault_dir.join("learn.md")).unwrap();
+    assert_eq!(lessons.matches("\n## ").count(), 1);
+
+    let file = rig.engine.list_files().unwrap()[0]["id"].as_i64().unwrap();
+    rig.engine.delete_file(file).await.unwrap();
+    assert!(!map().contains("## cells.txt"));
+}

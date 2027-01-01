@@ -4,6 +4,9 @@ ANVITHA is a Windows desktop app that turns your documents into a **vault of lin
 per topic, connects what your files have in common, and answers questions from your files only. Every answer
 cites the page, slide or part it came from, and every sentence is checked against that text before you keep it.
 
+It keeps a **map of your files** (`backbone.md`) and follows its links, learns from **your corrections**, and
+can check that your files hold an answer before any chat model writes one.
+
 It is written in Rust. It runs fully locally with Ollama by default and can use 24 other providers.
 
 ![An answer with its cited pages](docs/screenshots/chat.png)
@@ -60,12 +63,31 @@ Home batteries store solar energy for the evening. ([[home-solar-guide.pdf#page=
 - After the model writes, code removes every sentence and clause those passages do not support, adds the page
   numbers, and lets you see what was removed. If the passages do not answer the question, it says so.
 - Citations open the original at the cited page.
+- With the answer check installed (below), a question your files do not answer is usually refused before the
+  chat model is called.
 
 **Enter** sends the question. **Shift+Enter** starts a new line. **Ctrl+K** searches everything.
 
+### A map it follows, and lessons from you
+
+- **`backbone.md`** lists every file: how it opens, its key words, its topics and the files it links to. Files are
+  linked when they share a topic or their text is close; a file with no such link is joined to its closest file.
+  Code writes it, so it is there even when a small model finds no topics. In the graph it is the centre that every
+  file hangs from.
+- **Link following:** search looks at all your passages, then, when a top result comes from a linked file, reads
+  one passage from the other file too.
+- **`learn.md`** holds your corrections. Press **Wrong? Teach it** under an answer. Ask the same question again and you get your answer back, marked as yours. Nothing else writes to this file.
+
+Whether the map and link following improve answers has not been measured yet. The similarity cut-offs for links
+were picked on nine sample files.
+
+### An answer check (optional)
+
+A small model on your computer ([tinyroberta-squad2](https://huggingface.co/deepset/tinyroberta-squad2), 312 MB, downloaded once from Settings) checks that the passages hold an answer before your chat model writes one. Switch it off with **Only answer when my files say so**. It skips overview questions and follow-ups. It does not make an answer complete or correct.
+
 ### The rest
 
-Vault browser and editor, a graph of topics and files, a change log of every edit, chats that are saved,
+Vault browser and editor, a graph of the backbone, topics and files, a change log of every edit, chats that are saved,
 helpful / not helpful feedback that changes ranking, light and dark themes. Notes are Obsidian-style Markdown,
 and edits made in another editor are picked up and logged.
 
@@ -116,6 +138,8 @@ Run it yourself: `cargo build --release`, then `powershell -File bench\run.ps1`.
 
 ## Hallucination: compared with other RAG designs
 
+These results were measured before the map, link following and the answer check were added.
+
 The same nine sample files, the same two models and 48 questions for every system (`bench/compare.py`):
 23 the files answer, 20 **trap questions** that are on the right subject but answered nowhere in the files, and
 5 unrelated ones.
@@ -162,11 +186,42 @@ The same tests with a weaker 1 billion parameter model (`llama3.2:1b`), which al
 | `llama3.2:1b` | Correct (of 23) | Trap questions answered (of 20) | Unrelated answered (of 5) | Two-file questions (of 20) |
 |---|---|---|---|---|
 | Hybrid RAG | 22 | 11 | 2 | 12 |
-| ANVITHA | 22 | **14** | 0 | **10** |
+| ANVITHA | 22 | **13** | 0 | **10** |
 
 **ANVITHA does not yet hold up on a model that small.** Saying "that is not in the files" is still left to the
-model, and this one rarely does. It also failed to build notes for four of the nine files, and since notes decide
-whether a question is looked at, some questions were refused although the files answer them.
+model, and this one rarely does. Checking this in code (rejecting words the files lack) refused 14 of 20 reworded
+real questions, and asking the small model to check itself did not work either. The optional answer check
+(below) is what replaced them.
+
+### A harder public test: SQuAD 2.0
+
+200 questions from [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) over 50 files: 100 the files answer and
+100 they do not, written to look as if they do (`bench/squad.py`). One run, **without** the answer check.
+
+| | Right (of 100) | Wrong | Refused | Answered although the files do not (of 100) |
+|---|---|---|---|---|
+| `qwen3.5:0.8b`, hybrid RAG | 76 | 22 | 2 | 78 |
+| `qwen3.5:0.8b`, ANVITHA | 69 | 25 | 6 | 80 |
+| `llama3.2:1b`, hybrid RAG | 61 | 36 | 3 | 86 |
+| `llama3.2:1b`, ANVITHA | 61 | 32 | 7 | 83 |
+
+**Without the check, ANVITHA does not beat plain hybrid RAG here:** it is behind with the default model and level
+with the smaller one.
+
+### What the answer check changes
+
+Measured in a trial outside the app, on the saved answers. The app's checker gives the same scores as the trial's,
+but these tests have **not** been rerun inside the app.
+
+| Trial | Without | With the check |
+|---|---|---|
+| SQuAD, `qwen3.5:0.8b`: answered although the files do not (of 100) | 80 | 11 |
+| SQuAD, `qwen3.5:0.8b`: right (of 100) | 69 | 64 |
+| Own 48 questions, `llama3.2:1b`: trap questions answered (of 20) | 13 | 7 |
+| Own 48 questions, `llama3.2:1b`: correct (of 23) | 22 | 22 |
+
+The checker learned from SQuAD's training questions, so the SQuAD rows flatter it. The trial judged every question;
+the app skips overview questions and follow-ups.
 
 ## Install
 
@@ -177,7 +232,8 @@ ollama pull qwen3.5:0.8b
 ollama pull nomic-embed-text
 ```
 
-Then run `ANVITHA_2.0.0_x64-setup.exe` (built as below). The installed app keeps its data in
+Then run `ANVITHA_2.0.0_x64-setup.exe` (built as below). For the answer check, open Settings and press
+**Download the answer checker**. The installed app keeps its data in
 `%APPDATA%\io.github.harshil0011.anvitha`. To use an existing data folder, set the `ANVITHA_DATA`
 environment variable to it.
 
@@ -192,7 +248,7 @@ Needs [Rust](https://rustup.rs) with the MSVC build tools, and Node (only to run
 ```powershell
 cargo build --release                      # target\release\anvitha.exe
 npx @tauri-apps/cli@2 build                # installer in target\release\bundle\nsis\
-cargo test -p anvitha-core                 # 37 tests, no Ollama needed
+cargo test -p anvitha-core                 # 46 tests, no Ollama needed (one more needs the checker)
 ```
 
 A program run from the project folder uses `.\data`, `config.json` and `.env` there.
@@ -223,15 +279,20 @@ For providers without a preset model, pick one from the list Settings loads. Azu
 file ─► skip if already added ─► copy to originals/ ─► read pages ─► sections of ~400 words
      ─► model: topics and facts ─► keep only what the section supports ─► page for each fact
      ─► merge with existing topics ─► link by meaning, with the connecting fact
-     ─► topics/, sources/, sections/, index.md, connections.md, log.md
+     ─► topics/, sources/, sections/, index.md, backbone.md, connections.md, log.md
 
-question ─► do the notes cover the subject? no: refuse
-         ─► 4 passages, by meaning and keywords ─► model ─► remove unsupported sentences ─► add page numbers
+question ─► corrected before? answer with your correction
+         ─► do the notes or passages cover the subject? no: refuse
+         ─► 4 passages, by meaning and keywords, plus one from a linked file
+         ─► answer check (optional): not there? refuse
+         ─► model ─► remove unsupported sentences ─► add page numbers
 ```
 
 ```
 data/vault/
 ├── index.md         every topic and source
+├── backbone.md      the map: every file and its links
+├── learn.md         your corrections
 ├── connections.md   what your files share
 ├── log.md           every change
 ├── originals/       your files, unchanged
@@ -252,10 +313,13 @@ The look is described in [DESIGN.md](DESIGN.md), the decisions in
 
 ## Known limitations
 
-- **A question the files almost cover can still get an answer that misses the point** instead of "not in your vault".
+- **A question the files almost cover can still get an answer that misses the point** instead of "not in your vault",
+  even with the answer check. With the check, some questions your files do answer are refused.
+- **A correction stays in force if the file later changes.** Edit or delete it in `learn.md`.
+- The answer check is an English model and was not measured on other languages.
 - Answers are written from four passages of the files, so a question that needs many places at once may be
   answered only partly.
-  See the comparison above.
+  See the comparisons above.
 - **Small models make small mistakes.** With `qwen3.5:0.8b` a fact is sometimes filed under the wrong topic,
   and an answer can combine true statements badly. The check works on words and numbers, not meaning. A larger
   model should do better, but none was measured.

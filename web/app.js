@@ -65,6 +65,8 @@
     state.titleToPath.set("log", "log.md");
     state.titleToPath.set("connections", "connections.md");
     state.titleToPath.set("index", "index.md");
+    state.titleToPath.set("backbone", "backbone.md");
+    state.titleToPath.set("learn", "learn.md");
     return d;
   }
 
@@ -403,10 +405,13 @@
         <span class="meta-spacer"></span>
         <button type="button" class="btn small ghost ${feedback > 0 ? "chosen" : ""}" data-fb="1" aria-pressed="${feedback > 0}">Helpful</button>
         <button type="button" class="btn small ghost ${feedback < 0 ? "chosen" : ""}" data-fb="-1" aria-pressed="${feedback < 0}">Not helpful</button>
+        <button type="button" class="btn small ghost" data-teach aria-expanded="false">Wrong? Teach it</button>
         <button type="button" class="btn small ghost" data-copyans>Copy</button>
         ${citations.length ? `<button type="button" class="btn small ghost show-src">Sources</button>` : ""}
         ${ms ? `<span class="muted">${(ms / 1000).toFixed(1)}s${model ? " · " + esc(model.replace(/ \(.*\)$/, "")) : ""}</span>` : ""}
       </div>
+      <form class="teach" hidden><label class="field"><span>What is the right answer?</span><textarea class="input" rows="3" maxlength="2000" required></textarea></label>
+        <div><button class="btn small" type="submit">Remember this</button></div></form>
       ${removed.length ? `<div class="removed" hidden><p>These parts of the model's draft were not supported by your vault, so they were removed:</p><ul>${removed.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></div>` : ""}` : "";
     el.innerHTML = noteChips(notes, true)
       + `<div class="prose">${MD.render(text || "", { frontmatter: false, known: linkKnown, cites: (n) => citeButton(n, sources) })}</div>` + meta;
@@ -417,6 +422,24 @@
       el.querySelectorAll("[data-fb]").forEach((x) => { x.classList.toggle("chosen", x === b); x.setAttribute("aria-pressed", String(x === b)); });
       toast(Number(b.dataset.fb) > 0 ? "Thanks. Those notes will rank higher." : "Noted. Those notes will rank lower.");
     }));
+    const teach = el.querySelector("[data-teach]");
+    if (teach) {
+      const form = el.querySelector(".teach");
+      teach.addEventListener("click", () => {
+        form.hidden = !form.hidden;
+        teach.setAttribute("aria-expanded", String(!form.hidden));
+        if (!form.hidden) form.querySelector("textarea").focus();
+      });
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          await api("/api/correct", { method: "POST", body: { conversation_id: Number(cid), text: form.querySelector("textarea").value } });
+          form.hidden = true;
+          teach.setAttribute("aria-expanded", "false");
+          toast("Remembered. Ask again and you'll get your answer.");
+        } catch (err) { toast(String(err.message || err), true); }
+      });
+    }
     const copy = el.querySelector("[data-copyans]");
     if (copy) copy.addEventListener("click", () => {
       const refs = citations.map((c) => `[${c.n}] ${c.file}${c.page ? `, ${unit(c.kind)} ${c.page}` : ""}`).join("\n");
@@ -485,23 +508,28 @@
     box.insertAdjacentHTML("beforeend", `<div class="msg-user">${esc(question)}</div>`);
     const el = document.createElement("div");
     el.className = "msg-bot";
-    el.innerHTML = `<div class="stage"><span class="pulse"></span><span>Searching the vault</span></div>`;
+    const think = thinker();
+    const body = document.createElement("div");
+    think.step("Searching your files", PHRASES.search);
+    el.append(think.node, body);
     box.appendChild(el);
     scrollDown(true);
-    let text = "", notes = [], stage = "Searching the vault", frame = 0;
+    let text = "", notes = [], frame = 0;
     const paint = () => {
       frame = 0;
-      el.innerHTML = noteChips(notes, false) + (text
+      body.innerHTML = noteChips(notes, false) + (text
         ? `<div class="prose caret">${MD.render(text, { frontmatter: false, known: linkKnown, cites: (n) => `<span class="cite">${n}</span>` })}</div>`
-        : `<div class="stage"><span class="pulse"></span><span>${esc(stage)}</span></div>`);
+        : "");
       scrollDown();
     };
+    const kind = (message) => /^Reading/.test(message) ? PHRASES.read : /^Writing/.test(message) ? PHRASES.write
+      : /^Checking/.test(message) ? PHRASES.check : PHRASES.search;
     try {
       await stream("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: state.abort.signal,
         body: JSON.stringify({ question, session_id: state.sessionId, style: state.style }),
       }, (ev) => {
-        if (ev.type === "status") { stage = ev.message; if (!text) paint(); }
+        if (ev.type === "status") { think.step(ev.message, kind(ev.message)); scrollDown(); }
         else if (ev.type === "notes") { notes = ev.notes; paint(); }
         else if (ev.type === "token") { text += ev.text; if (!frame) frame = requestAnimationFrame(paint); }
         else if (ev.type === "done") {
@@ -521,11 +549,56 @@
           + `<p class="muted stopped">Stopped. This answer was not checked or saved.</p>`;
       } else el.innerHTML = `<p class="error-msg">${esc(e.message)}</p>`;
     } finally {
+      think.stop();
       state.abort = null;
       setBusy(false);
       scrollDown();
       refreshStatus();
     }
+  }
+
+  // ------------------------------------------------ live status
+  // Each set of phrases belongs to a step the engine has reported, so the words never run ahead of the work.
+  const PHRASES = {
+    search: ["Looking through your files", "Matching the question to passages", "Following the notes"],
+    read: ["Gathering the passages", "Lining up the sources"],
+    write: ["Thinking", "Putting it together", "Wording the answer", "Writing it out"],
+    check: ["Checking each sentence against your files"],
+    open: ["Opening the file", "Reading the pages"],
+    extract: ["Reading closely", "Picking out the topics", "Noting the facts", "Still reading"],
+    merge: ["Filing the facts", "Merging with what you already have"],
+    link: ["Connecting related topics", "Writing summaries", "Tying lines to their sources"],
+  };
+  function thinker() {
+    const node = document.createElement("div");
+    node.className = "think";
+    node.innerHTML = `<ol class="think-done"></ol><div class="stage"><span class="spin" aria-hidden="true"></span>
+      <span class="think-now" aria-hidden="true"></span><span class="think-secs" aria-hidden="true"></span>
+      <span class="sr" role="status"></span></div>`;
+    const part = (c) => node.querySelector(c);
+    const started = Date.now();
+    let label = "", words = [], since = started, shown = false;
+    const draw = () => {
+      if (node.isConnected) shown = true;
+      else if (shown) return clearInterval(timer);
+      const word = words[Math.floor((Date.now() - since) / 2200) % words.length] || "";
+      const now = part(".think-now");
+      if (now.textContent !== word) now.textContent = word;
+      const secs = Math.floor((Date.now() - started) / 1000);
+      part(".think-secs").textContent = secs >= 2 ? `${secs}s` : "";
+    };
+    const timer = setInterval(draw, 200);
+    return {
+      node,
+      step(name, phrases) {
+        if (name === label) return;
+        if (label) part(".think-done").insertAdjacentHTML("beforeend", `<li>${esc(label)}</li>`);
+        label = name; words = phrases; since = Date.now();
+        part(".sr").textContent = name;
+        draw();
+      },
+      stop() { clearInterval(timer); node.remove(); },
+    };
   }
 
   // ================================================================ VAULT
@@ -565,6 +638,8 @@
       const current = currentPath || "";
       list.innerHTML = `
         <a class="topic-item ${current === "index.md" ? "active" : ""}" href="#vault/index.md">Index<span>Start here</span></a>
+        <a class="topic-item ${current === "backbone.md" ? "active" : ""}" href="#vault/backbone.md">Backbone<span>The map of your files</span></a>
+        <a class="topic-item ${current === "learn.md" ? "active" : ""}" href="#vault/learn.md">Lessons<span>What you corrected</span></a>
         <a class="topic-item ${current === "connections.md" ? "active" : ""}" href="#vault/connections.md">Connections<span>What your files share</span></a>
         <a class="topic-item ${current === "log.md" ? "active" : ""}" href="#vault/log.md">Log<span>Every change, newest last</span></a>
         <h3>Topics (${topics.length})</h3>
@@ -651,7 +726,7 @@
       const view = $("#noteView");
       view.className = "graph-wrap";
       view.innerHTML = `<canvas id="graph" aria-label="Graph of topics and source files"></canvas>
-        <div class="graph-legend"><span><i></i>topic</span><span><i class="src"></i>source file</span><span>scroll to zoom · drag to move · type in the filter to highlight</span></div>`;
+        <div class="graph-legend"><span>◆ backbone, index, lessons</span><span><i></i>topic</span><span><i class="src"></i>source file</span><span>scroll to zoom · drag to move · type in the filter to highlight</span></div>`;
       const data = await api("/api/vault/graph");
       if (!data.nodes.length) { view.className = "note-view"; view.innerHTML = `<div class="empty"><h2>Nothing to draw yet</h2><p>Add files in Library to grow the vault.</p><a class="btn primary" href="#library">Add files</a></div>`; return; }
       state.graph = VaultGraph($("#graph"), data, (n) => { location.hash = "#vault/" + encodeURIComponent(n.path); });
@@ -667,7 +742,8 @@
   }
 
   // ================================================================ LIBRARY
-  const STAGES = [["reading", "Read"], ["sections", "Split"], ["extracting", "Extract topics"], ["merging", "Merge"], ["summaries", "Link"], ["done", "Done"]];
+  const STAGES = { reading: ["Reading the file", "open"], sections: ["Reading the sections", "extract"],
+    extracting: ["Reading the sections", "extract"], merging: ["Merging into the vault", "merge"], summaries: ["Linking notes", "link"] };
 
   async function viewLibrary() {
     main.innerHTML = `
@@ -740,21 +816,24 @@
     const box = $("#progress");
     const started = Date.now();
     box.innerHTML = `<div class="progress"><div class="progress-head"><strong id="pTitle">${esc(title)}</strong><span class="muted" id="pTime">0s</span></div>
-      <ol class="stepper" id="pSteps">${STAGES.map(([k, l]) => `<li data-stage="${k}">${l}</li>`).join("")}</ol>
+      <div id="pThink"></div>
       <div class="bar"><i id="pBar"></i></div><ol class="plog" id="pLog"></ol></div>`;
     const timer = setInterval(() => { const t = $("#pTime"); if (t) t.textContent = fmtSecs((Date.now() - started) / 1000); }, 1000);
     const log = (msg) => { const l = $("#pLog"); if (l) { l.insertAdjacentHTML("beforeend", `<li>${esc(msg)}</li>`); l.scrollTop = l.scrollHeight; } };
-    const stepTo = (stage) => {
-      const idx = STAGES.findIndex(([k]) => k === stage);
-      if (idx < 0) return;
-      $$("#pSteps li").forEach((li, i) => { li.classList.toggle("done", i < idx || stage === "done"); li.classList.toggle("now", i === idx && stage !== "done"); });
+    let think = null, file = null;
+    const stepTo = (stage, name) => {
+      const found = STAGES[stage];
+      if (!found) return;
+      // A new file starts a fresh list of steps.
+      if (!think || name !== file) { think?.stop(); think = thinker(); file = name; $("#pThink")?.replaceChildren(think.node); }
+      think.step(found[0], PHRASES[found[1]]);
     };
     let errors = 0;
     try {
       await stream(url, opts, (ev) => {
         const bar = $("#pBar");
         if (ev.type === "progress") {
-          stepTo(ev.stage);
+          stepTo(ev.stage, ev.file);
           const prefix = ev.count > 1 ? `${ev.file} (${ev.index}/${ev.count}): ` : "";
           if (ev.total && bar) {
             const base = ev.count ? (ev.index - 1) / ev.count : 0;
@@ -768,11 +847,12 @@
         } else if (ev.type === "error") { errors++; log(`Error${ev.file ? " in " + ev.file : ""}: ${ev.error}`); toast(ev.error, true); }
         else if (ev.type === "finished") {
           if (bar) bar.style.width = "100%";
-          stepTo("done");
+          think?.stop();
           const t = $("#pTitle"); if (t) t.textContent = errors ? "Finished with errors" : `Done. The vault now has ${ev.stats.topics} topics.`;
         }
       });
     } catch (e) { toast(e.message, true); log(e.message); }
+    think?.stop();
     clearInterval(timer);
     paintFiles();
     refreshStatus();
@@ -844,6 +924,11 @@
         <label class="field"><span>Default style</span><select class="input" name="style">${s.styles.map((x) => `<option ${x === s.answer.style ? "selected" : ""}>${x}</option>`).join("")}</select></label>
         <div class="row"><label class="field"><span>Notes per answer</span><input class="input" name="max_notes" type="number" min="1" max="6" value="${s.answer.max_notes}"></label>
           <label class="field"><span>Candidates to consider</span><input class="input" name="candidates" type="number" min="2" max="15" value="${s.answer.candidates}"></label></div>
+        <label class="switch"><input type="checkbox" name="only_from_files" ${s.answer.only_from_files ? "checked" : ""}> Only answer when my files say so</label>
+        ${s.checker.installed
+          ? `<p class="muted">The answer checker is installed. It runs on this computer with any model.</p>`
+          : `<p class="muted">This needs the answer checker (${s.checker.size_mb} MB, downloaded once from Hugging Face). Without it, ANVITHA relies on the chat model to say it does not know.</p>
+        <div><button class="btn" type="button" id="getChecker">Download the answer checker</button></div>`}
         <label class="switch"><input type="checkbox" name="llm_pick" ${s.answer.llm_pick ? "checked" : ""}> Let the model choose which notes to read (one extra short call; best with larger models)</label>
         <div><button class="btn" type="submit">Save answer settings</button></div>
       </form>`;
@@ -899,7 +984,20 @@
     });
     save("#llmForm", "llm", ["provider", "model", "base_url", "timeout_seconds", "concurrency"]);
     save("#embForm", "embedding", ["provider", "model", "base_url"]);
-    save("#ansForm", "answer", ["style", "max_notes", "candidates", "llm_pick"]);
+    save("#ansForm", "answer", ["style", "max_notes", "candidates", "llm_pick", "only_from_files"]);
+    $("#getChecker")?.addEventListener("click", async (e) => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      button.textContent = "Downloading, this can take a few minutes";
+      try {
+        await api("/api/settings/checker", { method: "POST" });
+        viewSettings();
+      } catch (err) {
+        button.disabled = false;
+        button.textContent = "Download failed. Try again";
+        button.title = String(err.message || err);
+      }
+    });
 
     $("#test").addEventListener("click", async () => {
       const box = $("#testResult");

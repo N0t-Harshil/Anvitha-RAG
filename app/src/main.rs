@@ -56,6 +56,11 @@ async fn api(state: State<'_, App>, method: String, path: String, body: Option<V
             engine.record_feedback(id, body["score"].as_f64().unwrap_or(0.0)).map_err(text)?;
             json!({"ok": true})
         }
+        ("POST", ["correct"]) => {
+            let id = body["conversation_id"].as_i64().ok_or("Missing conversation.")?;
+            engine.correct(id, &str_of("text")).await.map_err(text)?;
+            json!({"ok": true})
+        }
         ("GET", ["sessions"]) => json!(engine.list_sessions().map_err(text)?),
         ("POST", ["sessions"]) => json!({"session_id": engine.create_session(body["name"].as_str()).map_err(text)?}),
         ("PATCH", ["sessions", id]) => {
@@ -85,6 +90,10 @@ async fn api(state: State<'_, App>, method: String, path: String, body: Option<V
             engine.settings()
         }
         ("POST", ["settings", "test"]) => engine.test_connection().await,
+        ("POST", ["settings", "checker"]) => {
+            engine.install_checker(&|_| {}).await.map_err(text)?;
+            engine.settings()
+        }
         ("GET", ["providers", provider, "models"]) => match llm::list_models(provider, &param("base_url")).await {
             Ok(models) => json!({"models": models}),
             Err(e) => json!({"models": [], "error": e.to_string()}),

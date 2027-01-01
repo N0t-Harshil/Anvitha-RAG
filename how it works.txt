@@ -14,15 +14,23 @@ In short:
    - Code keeps only facts whose words and numbers appear in that section, and records each fact's page.
    - Topics already in the vault (same title, alias, or very similar meaning) are merged; others become new notes.
    - Related notes are linked, each link quoting the fact that connects them, with its source.
-   - Summaries are refreshed, and index.md, connections.md (what your files share) and log.md updated.
+   - Summaries are refreshed, and index.md, backbone.md (the map of
+     your files and their links), connections.md (what your files share) and log.md updated.
 
 2. Asking a question
-   - Topic notes are scored to see whether your files cover the subject. If not, ANVITHA says so without
-     calling the model.
+   - A question you corrected before is answered with your correction.
+   - Topic notes and original passages are scored to see whether your files cover the subject. If neither
+     does, ANVITHA says so without calling the model.
    - The four original passages closest to the question (by meaning and keywords) are sent to the model.
-     Facts you typed into a note yourself go with them.
+     Facts you typed into a note yourself go with them,
+     plus one passage from a file the map links to.
+   - With the optional answer check installed, a small model on your computer first checks that the passages
+     hold an answer; if they do not, no chat model is called.
    - Code removes any sentence or clause those passages do not support, and adds page numbers.
 
-3. Changes
+3. Learning
+   - "Wrong? Teach it" under an answer writes your correction to data/vault/learn.md. Nothing else writes there.
+
+4. Changes
    - Every change is written to data/vault/log.md with time, who made it, and lines added or removed.
    - Edits made in Obsidian or another editor are detected and logged.

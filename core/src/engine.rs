@@ -18,6 +18,8 @@ use futures::stream::{self, StreamExt};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
+use crate::brain;
+use crate::checker::{self, Checker, Judge};
 use crate::llm::{self, Chat, Embed, HttpChat, HttpEmbed, Message};
 use crate::read;
 use crate::rules::{self, Extracted, NOT_IN_VAULT};
@@ -52,7 +54,7 @@ pub fn default_config() -> Value {
         "ingest": {"section_words": 400, "max_topics_per_section": 4, "max_facts_per_topic": 6,
                    "min_fact_support": 0.6, "merge_threshold": 0.86, "link_threshold": 0.72, "fact_link_threshold": 0.86, "max_related": 8},
         "answer": {"style": "concise", "candidates": 6, "max_notes": 3, "min_score": 0.42, "strong_score": 0.65,
-                   "llm_pick": false, "keep_ratio": 0.8, "history_turns": 3},
+                   "llm_pick": false, "keep_ratio": 0.8, "history_turns": 3, "only_from_files": true},
         "server": {"host": "127.0.0.1", "port": 7860, "open_browser": true}
     })
 }
@@ -102,6 +104,19 @@ struct Models {
     embed: Option<Arc<dyn Embed>>,
 }
 
+struct Found {
+    passages: Vec<Passage>,
+    order: Vec<usize>,
+    query: String,
+    /// Closest passage by meaning, and whether any passage shares a word with the question.
+    meaning: f64,
+    words: bool,
+    /// A passage reached by following a link from the top results.
+    linked: Option<usize>,
+    /// How many of the first passages are the user's own corrections.
+    taught: usize,
+}
+
 struct Ranked {
     note: TopicNote,
     score: f64,
@@ -117,6 +132,8 @@ pub struct Engine {
     vault: Mutex<Vault>,
     write: tokio::sync::Mutex<()>,
     session: Mutex<Option<String>>,
+    checker_dir: PathBuf,
+    judge: Mutex<Option<Arc<dyn Judge>>>,
 }
 
 impl Engine {
@@ -149,9 +166,33 @@ impl Engine {
             vault: Mutex::new(vault),
             write: Default::default(),
             session: Mutex::new(None),
+            checker_dir: data_dir.join("checker"),
+            judge: Mutex::new(None),
         };
         engine.build_models();
         Ok(engine)
+    }
+
+    /// The answer checker, loaded on first use. None until it has been downloaded.
+    async fn judge(&self) -> Result<Option<Arc<dyn Judge>>> {
+        if let Some(judge) = self.judge.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+            return Ok(Some(judge));
+        }
+        if !checker::installed(&self.checker_dir) {
+            return Ok(None);
+        }
+        let dir = self.checker_dir.clone();
+        let judge: Arc<dyn Judge> = Arc::new(tokio::task::spawn_blocking(move || Checker::load(&dir)).await??);
+        *self.judge.lock().unwrap_or_else(|p| p.into_inner()) = Some(judge.clone());
+        Ok(Some(judge))
+    }
+
+    pub fn set_judge(&self, judge: Arc<dyn Judge>) {
+        *self.judge.lock().unwrap_or_else(|p| p.into_inner()) = Some(judge);
+    }
+
+    pub async fn install_checker(&self, progress: &(dyn Fn(u64) + Send + Sync)) -> Result<()> {
+        checker::install(&self.checker_dir, progress).await
     }
 
     fn db(&self) -> MutexGuard<'_, Connection> {
@@ -197,6 +238,13 @@ impl Engine {
     }
 
     pub async fn warmup(&self) {
+        // Rewritten at every start, so an older vault gets a map and a newer version's improvements.
+        {
+            let _writing = self.write.lock().await;
+            if let Err(e) = self.write_map().await {
+                eprintln!("Could not write the map: {e}");
+            }
+        }
         let llm = self.models.read().unwrap().llm.clone();
         if let Some(llm) = llm {
             llm.warmup().await;
@@ -480,6 +528,7 @@ impl Engine {
                 ),
             )?;
         }
+        self.write_map().await?;
         self.db().execute(
             "UPDATE files SET status='ready', sections=?1, topics=?2, facts=?3, ingest_seconds=?4, model=?5 WHERE id=?6",
             params![n as i64, topics as i64, facts as i64, elapsed, llm.label(), file_id],
@@ -882,6 +931,7 @@ impl Engine {
         };
         // Links may have been explained by a fact that just went: re-read the reasons.
         let _ = self.ensure_embeddings(None).await;
+        {
         let mut vault = self.vault();
         // Drop dangling related links.
         let titles: HashSet<String> = vault.topics.keys().cloned().collect();
@@ -896,8 +946,9 @@ impl Engine {
             note.related.retain(|t| titles.contains(&title_key(t)));
             changes.push(vault.save_topic(&db, note)?);
         }
-        drop((db, vault));
+        }
         changes.extend(self.connect(&[])?);
+        let count = {
         let vault = self.vault();
         let db = self.db();
         if !stored.is_empty() && self.original_path(&stored).is_ok() {
@@ -911,6 +962,9 @@ impl Engine {
         vault.write_index()?;
         let count = changes.len();
         vault.append_log("delete", &filename, "user · app", &dedupe(changes), "")?;
+        count
+        };
+        self.write_map().await?;
         Ok(json!({"deleted": filename, "notes_changed": count}))
     }
 
@@ -970,12 +1024,19 @@ impl Engine {
             bail!("Only topic and source notes can be edited.");
         }
         let _writing = self.write.lock().await;
+        // The vault lock has to be released before the await below.
+        let (change, changed) = {
         let mut vault = self.vault();
         let change = vault.save_user_edit(&self.db(), relpath, content)?;
         let changed = change.kind != "unchanged";
         if changed {
             vault.append_log("edit", &change.title, "user · app editor", std::slice::from_ref(&change), "")?;
             vault.write_index()?;
+        }
+        (change, changed)
+        };
+        if changed {
+            self.write_map().await?;
         }
         Ok(json!({"path": relpath, "changed": changed, "added": change.added.len(), "removed": change.removed.len()}))
     }
@@ -1004,11 +1065,39 @@ impl Engine {
                 sources.entry(s).or_default().push(&n.title);
             }
         }
-        for (file, notes) in sources {
-            let id = format!("{SOURCE_PREFIX}{}", file_stem(&file));
-            nodes.push(json!({"id": id, "path": Vault::source_note_relpath(&file), "type": "source", "size": 4,
-                              "file": file}));
+        // Every file is on the graph, including one the model made no topics from.
+        let files: Vec<String> = {
+            let db = self.db();
+            db.prepare("SELECT filename FROM files ORDER BY id")
+                .and_then(|mut q| q.query_map([], |r| r.get(0))?.collect())
+                .unwrap_or_default()
+        };
+        for file in &files {
+            sources.entry(file.clone()).or_default();
+        }
+        let id_of = |file: &str| format!("{SOURCE_PREFIX}{}", file_stem(file));
+        for (file, notes) in &sources {
+            let id = id_of(file);
+            let path = Vault::source_note_relpath(file);
+            let path = if self.vault_dir.join(&path).is_file() { path } else { brain::BACKBONE.to_string() };
+            nodes.push(json!({"id": id, "path": path, "type": "source", "size": 4, "file": file}));
             edges.extend(notes.iter().map(|t| json!({"source": id, "target": t, "type": "source"})));
+        }
+        // The backbone is the hub: every file hangs from it, and so do the index and the lessons.
+        if let Ok(map) = fs::read_to_string(self.vault_dir.join(brain::BACKBONE)) {
+            nodes.push(json!({"id": "Backbone", "path": brain::BACKBONE, "type": "hub", "size": 20}));
+            edges.extend(sources.keys().map(|f| json!({"source": "Backbone", "target": id_of(f), "type": "map"})));
+            for (id, path) in [("Index", "index.md"), ("Lessons", brain::LEARN)] {
+                if self.vault_dir.join(path).is_file() {
+                    nodes.push(json!({"id": id, "path": path, "type": "hub", "size": 6}));
+                    edges.push(json!({"source": "Backbone", "target": id, "type": "map"}));
+                }
+            }
+            for (a, b) in brain::links_in(&map) {
+                if sources.contains_key(&a) && sources.contains_key(&b) {
+                    edges.push(json!({"source": id_of(&a), "target": id_of(&b), "type": "link"}));
+                }
+            }
         }
         json!({"nodes": nodes, "edges": edges})
     }
@@ -1058,15 +1147,43 @@ impl Engine {
             .unwrap_or(&ANSWER_STYLES[0]);
         let history = self.history(&session, cfg["history_turns"].as_i64().unwrap_or(3))?;
 
-        emit(json!({"type": "status", "message": "Searching the vault"}));
+        let lessons = self.lessons();
+        if let Some(lesson) = lessons.iter().find(|l| brain::same_question(&l.question, question)) {
+            let answer = format!("{}\n\n_From your correction on {}._", lesson.answer, lesson.date);
+            let id = self.save_conversation(&session, question, &answer, &[], &[], &llm.label(), started, &[])?;
+            emit(json!({"type": "notes", "notes": []}));
+            emit(json!({"type": "token", "text": answer}));
+            let done = json!({"type": "done", "answer": answer, "citations": [], "notes": [], "conversation_id": id,
+                              "session_id": session, "latency_ms": started.elapsed().as_millis() as u64});
+            emit(done.clone());
+            return Ok(done);
+        }
+
+        emit(json!({"type": "status", "message": "Searching your files"}));
         self.ensure_embeddings(None).await?;
         let count = cfg["candidates"].as_u64().unwrap_or(6) as usize;
         let (candidates, sem, lexical) = self.candidates(question, &history, count).await?;
+        let mut found = self.rank_passages(question, &history).await?;
+        for lesson in brain::related(&lessons, question).into_iter().take(2) {
+            found.order.insert(found.taught, found.passages.len());
+            found.passages.push(Passage {
+                file: brain::LEARN.into(),
+                page: 1,
+                text: format!("{}\n{}", lesson.question, lesson.answer),
+                available: false,
+                kind: "text".into(),
+            });
+            found.taught += 1;
+        }
         let strong = cfg["strong_score"].as_f64().unwrap_or(0.65);
         let minimum = cfg["min_score"].as_f64().unwrap_or(0.42);
-        if candidates.is_empty() || !(sem >= strong || (sem >= minimum && lexical)) {
+        // Either the notes or the stored passages can show a question belongs here: a file with no notes
+        // must still be answerable.
+        let relevant = |sem: f64, lexical: bool| sem >= strong || (sem >= minimum && lexical);
+        if !(found.taught > 0 || (!candidates.is_empty() && relevant(sem, lexical)) || relevant(found.meaning, found.words))
+        {
             let answer = format!(
-                "{NOT_IN_VAULT} I couldn't find a topic note about this. Add a file that covers it in Library and \
+                "{NOT_IN_VAULT} I couldn't find anything about this. Add a file that covers it in Library and \
                  I'll be able to answer."
             );
             let id = self.save_conversation(&session, question, &answer, &[], &[], &llm.label(), started, &[])?;
@@ -1080,7 +1197,7 @@ impl Engine {
 
         let keep = cfg["keep_ratio"].as_f64().unwrap_or(0.86);
         let max_notes = cfg["max_notes"].as_u64().unwrap_or(3) as usize;
-        let top = candidates[0].score;
+        let top = candidates.first().map_or(0.0, |r| r.score);
         let picks: Vec<usize> = if cfg["llm_pick"].as_bool().unwrap_or(false) && candidates.len() > 1 {
             emit(json!({"type": "status", "message": "Choosing the right notes"}));
             pick_notes(llm.as_ref(), question, &candidates, max_notes).await
@@ -1101,7 +1218,46 @@ impl Engine {
         };
         emit(json!({"type": "notes", "notes": refs}));
 
-        let (context, check, mut sources) = self.build_context(question, &history, &chosen).await?;
+        let (context, check, mut sources) = build_context(&found, &chosen);
+        let mut files: Vec<&str> = sources.iter().filter_map(|s| s.json["file"].as_str()).collect();
+        files.sort_unstable();
+        files.dedup();
+        emit(json!({"type": "status", "message": format!("Reading {}", files.join(", "))}));
+
+        // Ask whether the passages hold an answer before any chat model is asked to write one.
+        let only_from_files = cfg["only_from_files"].as_bool().unwrap_or(true);
+        if only_from_files && !checker::cannot_judge(question, !history.is_empty()) {
+            if let Some(judge) = self.judge().await? {
+                emit(json!({"type": "status", "message": "Checking that the answer is there"}));
+                let mut passages: Vec<String> = sources.iter().map(|s| s.page_text.clone()).collect();
+                // Facts typed by hand are in no file.
+                let typed: Vec<&str> = chosen.iter().flat_map(|r| &r.note.facts).map(|f| f.text.as_str()).collect();
+                passages.push(typed.join("\n"));
+                let parts = checker::parts(question);
+                let found_answer = tokio::task::spawn_blocking(move || -> Result<bool> {
+                    for part in &parts {
+                        for passage in passages.iter().filter(|p| !p.is_empty()) {
+                            if judge.holds(part, passage)? {
+                                return Ok(true);
+                            }
+                        }
+                    }
+                    Ok(false)
+                })
+                .await??;
+                if !found_answer {
+                    let answer = format!("{NOT_IN_VAULT} I found the subject, but your files don't answer this.");
+                    let id =
+                        self.save_conversation(&session, question, &answer, &refs, &[], &llm.label(), started, &[])?;
+                    emit(json!({"type": "token", "text": answer}));
+                    let done = json!({"type": "done", "answer": answer, "citations": [], "notes": refs,
+                                      "conversation_id": id, "session_id": session,
+                                      "latency_ms": started.elapsed().as_millis() as u64});
+                    emit(done.clone());
+                    return Ok(done);
+                }
+            }
+        }
 
         let system = format!("{ANSWER_RULES} {}", style.1);
         let mut messages = vec![];
@@ -1120,10 +1276,11 @@ impl Engine {
         })
         .await?;
 
+        emit(json!({"type": "status", "message": "Checking each sentence against your files"}));
         let (mut answer, removed) = rules::ground_answer(&rules::tidy_answer(&raw, sources.len()), &check);
         // "Not in the documents" is the model saying so; show it the same way as any other refusal.
         if rules::is_refusal(raw.split(['.', '\n']).next().unwrap_or("")) {
-            answer = format!("{NOT_IN_VAULT} I found notes on the subject, but your files don't answer this.");
+            answer = format!("{NOT_IN_VAULT} I found the subject, but your files don't answer this.");
         }
         let used = rules::cited_numbers(&answer, sources.len());
         // Show the passage that supports what the answer actually says.
@@ -1211,10 +1368,8 @@ impl Engine {
         Ok((ranked, strongest, top > 0.0))
     }
 
-    /// The passages closest to the question, by meaning and by keywords (reciprocal rank fusion). Returns what
-    /// the model reads, the same text one claim per line for the grounding check, and the numbered sources.
-    async fn build_context(&self, question: &str, history: &[Value], notes: &[&Ranked])
-        -> Result<(String, String, Vec<SourceRef>)> {
+    /// The passages closest to the question, by meaning and by keywords (reciprocal rank fusion).
+    async fn rank_passages(&self, question: &str, history: &[Value]) -> Result<Found> {
         let (_, embed) = self.require_models()?;
         let passages = self.passages()?;
         let query = match history.last().filter(|_| rules::is_follow_up(question)) {
@@ -1222,7 +1377,40 @@ impl Engine {
             None => question.to_string(),
         };
 
-        // Each passage is embedded once and remembered; vectors of removed files are dropped.
+        let vectors = self.passage_vectors(&passages).await?;
+
+        let q = embed.embed(std::slice::from_ref(&query), true).await?.remove(0);
+        let meaning: Vec<f64> = vectors.iter().map(|v| dot(v, &q)).collect();
+        let corpus: Vec<Vec<String>> = passages.iter().map(|p| text::tokenize(&p.text)).collect();
+        let words = rules::bm25(&corpus, &text::tokenize(&query));
+        // Not `words > 0`: BM25 scores a match at zero or below when there are only a passage or two.
+        let asked = text::tokenize(&query);
+        let matched = corpus.iter().any(|d| d.iter().any(|w| asked.contains(w)));
+        let rank = |scores: &[f64]| {
+            let mut order: Vec<usize> = (0..scores.len()).collect();
+            order.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
+            let mut rank = vec![0; scores.len()];
+            order.iter().enumerate().for_each(|(r, &i)| rank[i] = r);
+            rank
+        };
+        let (by_meaning, by_words) = (rank(&meaning), rank(&words));
+        let fused: Vec<f64> = (0..passages.len())
+            .map(|i| 1.0 / (60.0 + by_meaning[i] as f64) + 1.0 / (60.0 + by_words[i] as f64))
+            .collect();
+        let mut order: Vec<usize> = (0..passages.len()).collect();
+        order.sort_by(|&a, &b| fused[b].total_cmp(&fused[a]));
+
+        let best = meaning.iter().copied().fold(0.0, f64::max);
+        let linked = {
+            let pairs: Vec<(&str, &str)> = passages.iter().map(|p| (p.file.as_str(), p.text.as_str())).collect();
+            brain::follow(&self.file_map(&passages, &vectors), &pairs, &order, PASSAGES, &query)
+        };
+        Ok(Found { passages, order, query, meaning: best, words: matched, linked, taught: 0 })
+    }
+
+    /// One vector per passage. Each is embedded once and remembered; vectors of removed files are dropped.
+    async fn passage_vectors(&self, passages: &[Passage]) -> Result<Vec<Vec<f32>>> {
+        let (_, embed) = self.require_models()?;
         let keys: Vec<String> = passages
             .iter()
             .map(|p| sha256_hex(format!("{}\n{}", embed.label(), p.text).as_bytes()))
@@ -1253,57 +1441,68 @@ impl Engine {
                 db.execute("DELETE FROM passage_vectors WHERE key=?1", [dead])?;
             }
         }
+        Ok(keys.iter().map(|k| vectors[k].clone()).collect())
+    }
 
-        let q = embed.embed(std::slice::from_ref(&query), true).await?.remove(0);
-        let meaning: Vec<f64> = keys.iter().map(|k| dot(&vectors[k], &q)).collect();
-        let corpus: Vec<Vec<String>> = passages.iter().map(|p| text::tokenize(&p.text)).collect();
-        let words = rules::bm25(&corpus, &text::tokenize(&query));
-        let rank = |scores: &[f64]| {
-            let mut order: Vec<usize> = (0..scores.len()).collect();
-            order.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
-            let mut rank = vec![0; scores.len()];
-            order.iter().enumerate().for_each(|(r, &i)| rank[i] = r);
-            rank
+    // ------------------------------------------------------------------
+    // The brain world: the map of the files, and what the user has taught
+    // ------------------------------------------------------------------
+
+    fn file_map(&self, passages: &[Passage], vectors: &[Vec<f32>]) -> Vec<brain::File> {
+        let pairs: Vec<(&str, &str)> = passages.iter().map(|p| (p.file.as_str(), p.text.as_str())).collect();
+        let topics: Vec<(String, Vec<String>)> = {
+            let vault = self.vault();
+            let mut topics: Vec<_> = vault.topics.values().map(|n| (n.title.clone(), n.sources())).collect();
+            topics.sort();
+            topics
         };
-        let (by_meaning, by_words) = (rank(&meaning), rank(&words));
-        let fused: Vec<f64> = (0..passages.len())
-            .map(|i| 1.0 / (60.0 + by_meaning[i] as f64) + 1.0 / (60.0 + by_words[i] as f64))
-            .collect();
-        let mut order: Vec<usize> = (0..passages.len()).collect();
-        order.sort_by(|&a, &b| fused[b].total_cmp(&fused[a]));
+        brain::map(&pairs, vectors, &topics)
+    }
 
-        let mut sources = vec![];
-        let (mut blocks, mut check) = (vec![], vec![]);
-        for &i in order.iter().take(PASSAGES) {
-            let p = &passages[i];
-            let n = sources.len() + 1;
-            blocks.push(format!("({})\n{}", p.file, p.text));
-            check.extend(claims(&p.text, n));
-            sources.push(SourceRef {
-                json: json!({"file": p.file, "page": p.page, "excerpt": text::best_excerpt(&query, &p.text),
-                             "available": p.available, "kind": p.kind}),
-                page_text: p.text.clone(),
-            });
-        }
+    fn lessons(&self) -> Vec<brain::Lesson> {
+        brain::parse_lessons(&fs::read_to_string(self.vault_dir.join(brain::LEARN)).unwrap_or_default())
+    }
 
-        // Facts typed or edited by hand are in no file, so the chosen notes add them.
-        let pages: Vec<(Tokens, &str)> = passages.iter().map(|p| (content_tokens(&p.text), p.text.as_str())).collect();
-        for fact in notes.iter().flat_map(|r| &r.note.facts) {
-            let in_files = pages.iter().any(|(tokens, page)| {
-                text::support_score(&fact.text, tokens) >= 0.6 && text::numbers_supported(&fact.text, page)
-            });
-            if !in_files {
-                let cited = fact.citations.first().and_then(|c| {
-                    sources.iter().position(|s| s.json["file"] == c.source.as_str()).map(|i| i + 1)
-                });
-                blocks.push(fact.text.clone());
-                check.push(match cited {
-                    Some(n) => format!("- {} [{n}]", fact.text),
-                    None => format!("- {}", fact.text),
-                });
-            }
+    /// Rewrite backbone.md. Without an embedding model it still links files through shared topics.
+    async fn write_map(&self) -> Result<()> {
+        let passages = self.passages()?;
+        let vectors = self.passage_vectors(&passages).await.unwrap_or_default();
+        let files = self.file_map(&passages, &vectors);
+        fs::write(self.vault_dir.join(brain::BACKBONE), brain::render_map(&files, &self.lessons(), &now_stamp()))?;
+        let learned = self.vault_dir.join(brain::LEARN);
+        if !learned.is_file() {
+            fs::write(learned, brain::render_lessons(&[]))?;
         }
-        Ok((blocks.join("\n\n"), check.join("\n"), sources))
+        Ok(())
+    }
+
+    /// The user says an answer was wrong and gives the right one. This is the only thing that writes learn.md.
+    pub async fn correct(&self, conversation_id: i64, correction: &str) -> Result<()> {
+        let correction = correction.trim();
+        if correction.is_empty() || correction.chars().count() > 2000 {
+            bail!("Write the right answer, in up to 2000 characters.");
+        }
+        let (question, before): (String, Option<String>) = self
+            .db()
+            .query_row(
+                "SELECT user_query, (SELECT user_query FROM conversations b WHERE b.session_id = a.session_id \
+                 AND b.id < a.id ORDER BY b.id DESC LIMIT 1) FROM conversations a WHERE id=?1",
+                [conversation_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| anyhow!("That answer is no longer there."))?;
+        // "How long does it last?" means nothing on its own, so keep what it followed.
+        let question = match before.filter(|_| rules::is_follow_up(&question)) {
+            Some(before) => format!("{before} {question}"),
+            None => question,
+        };
+        let _writing = self.write.lock().await;
+        let mut lessons = self.lessons();
+        let now = now_stamp();
+        brain::add_lesson(&mut lessons, &question, correction, now.get(..10).unwrap_or(&now));
+        fs::write(self.vault_dir.join(brain::LEARN), brain::render_lessons(&lessons))?;
+        self.write_map().await
     }
 
     /// Every stored page, in pieces small enough to put several in front of the model.
@@ -1467,6 +1666,7 @@ impl Engine {
         let models = self.models.read().unwrap();
         let styles: Vec<&str> = ANSWER_STYLES.iter().map(|s| s.0).collect();
         json!({"llm": self.cfg("llm"), "embedding": self.cfg("embedding"), "answer": self.cfg("answer"),
+               "checker": {"installed": checker::installed(&self.checker_dir), "size_mb": checker::SIZE_MB},
                "ingest": self.cfg("ingest"), "providers": providers, "styles": styles,
                "llm_ready": models.llm.is_some(), "embedding_ready": models.embed.is_some()})
     }
@@ -1572,6 +1772,42 @@ impl Engine {
         };
         out
     }
+}
+
+/// What the model reads, the same text one claim per line for the grounding check, and the numbered sources.
+fn build_context(found: &Found, notes: &[&Ranked]) -> (String, String, Vec<SourceRef>) {
+    let mut sources = vec![];
+    let (mut blocks, mut check) = (vec![], vec![]);
+    for &i in found.order.iter().take(PASSAGES + found.taught).chain(&found.linked) {
+        let p = &found.passages[i];
+        let n = sources.len() + 1;
+        blocks.push(format!("({})\n{}", p.file, p.text));
+        check.extend(claims(&p.text, n));
+        sources.push(SourceRef {
+            json: json!({"file": p.file, "page": p.page, "excerpt": text::best_excerpt(&found.query, &p.text),
+                         "available": p.available, "kind": p.kind}),
+            page_text: p.text.clone(),
+        });
+    }
+
+    // Facts typed or edited by hand are in no file, so the chosen notes add them.
+    let pages: Vec<(Tokens, &str)> = found.passages.iter().map(|p| (content_tokens(&p.text), p.text.as_str())).collect();
+    for fact in notes.iter().flat_map(|r| &r.note.facts) {
+        let in_files = pages.iter().any(|(tokens, page)| {
+            text::support_score(&fact.text, tokens) >= 0.6 && text::numbers_supported(&fact.text, page)
+        });
+        if !in_files {
+            let cited = fact.citations.first().and_then(|c| {
+                sources.iter().position(|s| s.json["file"] == c.source.as_str()).map(|i| i + 1)
+            });
+            blocks.push(fact.text.clone());
+            check.push(match cited {
+                Some(n) => format!("- {} [{n}]", fact.text),
+                None => format!("- {}", fact.text),
+            });
+        }
+    }
+    (blocks.join("\n\n"), check.join("\n"), sources)
 }
 
 #[derive(Default)]

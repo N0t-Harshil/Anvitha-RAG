@@ -44,9 +44,13 @@ async fn main() -> Result<()> {
                 println!("  [{}] {} {}", c["n"], c["file"].as_str().unwrap_or(""), c["page"]);
             }
         }
+        Some("checker") => {
+            open(&data)?.install_checker(&|mb| eprint!("\r  {mb} MB")).await?;
+            eprintln!("\nThe answer checker is installed.");
+        }
         Some("bench") if args.len() == 3 => bench(Path::new(&args[1]), Path::new(&args[2])).await?,
         Some("batch") if args.len() == 3 => batch(&open(&data)?, Path::new(&args[1]), Path::new(&args[2])).await?,
-        _ => bail!("Usage: anvitha-cli add FILE... | ask QUESTION | bench DATA_DIR OUT.json | batch IN.json OUT.json"),
+        _ => bail!("Usage: anvitha-cli add FILE... | ask QUESTION | bench DATA_DIR OUT.json | batch IN.json OUT.json | checker"),
     }
     Ok(())
 }
