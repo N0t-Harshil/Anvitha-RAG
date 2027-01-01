@@ -1,5 +1,7 @@
 # ANVITHA
 
+**Created by [Harshil Gorasiya](https://github.com/N0t-Harshil). All rights reserved, see [License](#license).**
+
 ANVITHA is a Windows desktop app that turns your documents into a **vault of linked Markdown notes**, one note
 per topic, connects what your files have in common, and answers questions from your files only. Every answer
 cites the page, slide or part it came from, and every sentence is checked against that text before you keep it.
@@ -337,4 +339,7 @@ as **Old format** in Library; click **Build notes**. The Python code is still in
 
 ## License
 
-MIT, see `LICENSE`. PDFium (BSD-style) and the bundled fonts (SIL OFL) keep their own licenses.
+**Not open source. All rights reserved.** You may read the code. Using, copying, changing or sharing it needs
+written permission first, and every fork, copy or permitted use must credit
+[Harshil Gorasiya](https://github.com/N0t-Harshil) as the original creator. See `LICENSE`. PDFium, the bundled fonts,
+the libraries and the downloaded models keep their own licenses.

@@ -10,3 +10,9 @@ venv/
 /target/
 /vendor/
 /app/gen/
+
+# Private notes and tool folders: never pushed
+docs/cv-notes.md
+.impeccable/
+.claude/
+CLAUDE.md

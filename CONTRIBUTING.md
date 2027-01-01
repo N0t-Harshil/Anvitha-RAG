@@ -1,9 +1,11 @@
 # Contributing
 
-Thanks for your interest in contributing to ANVITHA.
+ANVITHA is created and owned by [Harshil Gorasiya](https://github.com/N0t-Harshil). It is **not open source** (see
+`LICENSE`), so ask before you start work on it. By sending a change you agree that Harshil Gorasiya may use,
+change, license and sell it as part of ANVITHA.
 
 ## Quick start
-1. Fork the repo and create a feature branch.
+1. Once your request is agreed, fork the repo and create a feature branch.
 2. Keep changes focused and add a test when you add logic.
 3. Run `cargo test -p anvitha-core` before submitting (no Ollama needed).
 4. Open a pull request that says what changes and why.
