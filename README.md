@@ -147,6 +147,27 @@ traps answered), where traps did worse than here. No larger model and no large l
 products. All answers are saved in `bench/results/`. Run it: `python bench/compare.py` (needs Python; `--resume`
 finishes missing runs).
 
+### Questions that need two files, and a smaller model
+
+20 more questions each need two or more files (`bench/crossfile.json`), asked with the default model. One run.
+
+| | Correct (of 20) |
+|---|---|
+| Model handed the right passages | 18 |
+| **ANVITHA** | **17** |
+| Hybrid RAG | 16 |
+
+The same tests with a weaker 1 billion parameter model (`llama3.2:1b`), which also built the notes:
+
+| `llama3.2:1b` | Correct (of 23) | Trap questions answered (of 20) | Unrelated answered (of 5) | Two-file questions (of 20) |
+|---|---|---|---|---|
+| Hybrid RAG | 22 | 11 | 2 | 12 |
+| ANVITHA | 22 | **14** | 0 | **10** |
+
+**ANVITHA does not yet hold up on a model that small.** Saying "that is not in the files" is still left to the
+model, and this one rarely does. It also failed to build notes for four of the nine files, and since notes decide
+whether a question is looked at, some questions were refused although the files answer them.
+
 ## Install
 
 You need Windows 10 or 11 and, for local models, [Ollama](https://ollama.com):
@@ -171,7 +192,7 @@ Needs [Rust](https://rustup.rs) with the MSVC build tools, and Node (only to run
 ```powershell
 cargo build --release                      # target\release\anvitha.exe
 npx @tauri-apps/cli@2 build                # installer in target\release\bundle\nsis\
-cargo test -p anvitha-core                 # 36 tests, no Ollama needed
+cargo test -p anvitha-core                 # 37 tests, no Ollama needed
 ```
 
 A program run from the project folder uses `.\data`, `config.json` and `.env` there.

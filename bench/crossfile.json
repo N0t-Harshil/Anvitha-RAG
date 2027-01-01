@@ -1,0 +1,22 @@
+[
+  ["What is the fire station's annual solar output, and how much electricity does a large heat pump use each year?", ["15100", "4800"], ["solar-installations", "heat-pump"]],
+  ["How does the North school's annual solar output compare with what a large home heat pump uses?", ["45600", "4800"], ["solar-installations", "heat-pump"]],
+  ["How often should solar panels be cleaned, and what drop in output means they need it?", ["(?i)once or twice|twice a year", "\\b5 ?(%|percent)"], ["home-solar", "battery-safety"]],
+  ["What do my files say about how often to check an inverter?", ["(?i)regular", "(?i)once a year|annual|yearly"], ["home-solar", "battery-safety"]],
+  ["What does the rates table pay for standard feed-in, and which country used feed-in tariffs from 2000?", ["0\\.08", "(?i)germany"], ["tariff-rates", "renewable-policy"]],
+  ["Which tariff in the rates table pays more per kWh, and how does that scheme work?", ["0\\.15", "(?i)surplus|excess|back to the grid|exported"], ["tariff-rates", "renewable-policy"]],
+  ["Which kind of battery is less likely to overheat, and how much energy does a typical home battery store?", ["(?i)iron phosphate", "10\\D+15"], ["battery-safety", "renewable-policy"]],
+  ["At what temperature should batteries be installed, and what is the round-trip efficiency of a home battery?", ["10\\D+30", "\\b90\\b"], ["battery-safety", "home-solar"]],
+  ["How does the laboratory efficiency of perovskite cells compare with monocrystalline silicon panels?", ["\\b25\\b", "20\\D+23"], ["perovskite", "home-solar"]],
+  ["What damages perovskite cells, and how much does heat cut the output of silicon panels?", ["(?i)moisture", "0\\.4"], ["perovskite", "home-solar"]],
+  ["How much denser than air is water, and at what wind speed do wind turbines start producing power?", ["\\b800\\b", "3\\D+4"], ["tidal-energy", "wind-power"]],
+  ["Which is easier to predict, tidal or wind power, and why?", ["(?i)tidal[^.]*predict|predict[^.]*tidal", "(?i)weather"], ["tidal-energy", "wind-power"]],
+  ["Compare the flow speed a tidal site needs with the wind speed a wind turbine needs to start.", ["2\\.5", "3\\D+4"], ["tidal-energy", "wind-power"]],
+  ["What helps cope with both variable solar output and periods of little wind?", ["(?i)storage", "(?i)interconnect"], ["renewable-policy", "wind-power"]],
+  ["What tax credit helps pay for solar panels, and how long is their performance warranty?", ["\\b30\\b", "\\b25\\b"], ["renewable-policy", "home-solar"]],
+  ["How many panels are at the town library, and how many watts does a single residential panel produce?", ["\\b64\\b", "350\\D+450"], ["solar-installations", "home-solar"]],
+  ["What is the capacity of the North school installation, and what efficiency do polycrystalline panels reach?", ["\\b48\\b", "15\\D+17"], ["solar-installations", "home-solar"]],
+  ["List the maintenance tasks my files recommend for a solar system.", ["(?i)clean", "(?i)inverter"], ["home-solar", "battery-safety"]],
+  ["What problems does heat cause for the technologies in my files?", ["(?i)perovskite", "(?i)panel", "(?i)overheat|batter"], ["perovskite", "home-solar", "battery-safety"]],
+  ["What do wind power and solar power have in common when it comes to the grid?", ["(?i)weather|vary|varia", "(?i)storage|interconnect|balanc"], ["wind-power", "renewable-policy"]]
+]

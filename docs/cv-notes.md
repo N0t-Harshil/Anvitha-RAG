@@ -20,7 +20,7 @@ knowledge vault and answers questions only from it, with page-level citations an
 - Refused all unrelated test questions in about 0.05 s without calling the model (4 of 4 in each of three runs).
 - Wrote one provider layer for 25 local and cloud LLM providers, with answer and embedding models chosen
   independently.
-- Covered the engine with 36 tests using a scripted fake model (no model server needed).
+- Covered the engine with 37 tests using a scripted fake model (no model server needed).
 
 - Built a hallucination benchmark against chunk and hybrid RAG, traced the weak spot to what the model was
   shown, and cut wrong answers to near-miss questions from 14 of 20 to 2, level with plain RAG, with all 23

@@ -24,7 +24,6 @@ regex!(TRAILING_SPACE, r"[ \t]+\n");
 regex!(BLANK_RUN, r"\n{3,}");
 regex!(LIST_PREFIX, r"^(\s*(?:[-*•]|\d+[.)])\s+)?(.*)$");
 regex!(FACT_LINE, r"^- (.*?)\s*((?:\[\d+\])+)\s*$");
-regex!(EXCERPT_LINE, r"^\[\d+\] ");
 regex!(FOLLOW_UP, r"(?i)\b(it|its|they|them|their|this|that|these|those|he|she|him|her|there|above|more|else|also|same|previous|earlier)\b");
 regex!(CLAUSE_SPLIT, r"(?i)(,\s+|;\s+)|(\s+)(?:due to|because|which|while|so that|to ensure|meaning|thereby|as a result|in order to)\b");
 
@@ -194,6 +193,10 @@ pub fn strip_citations(text: &str) -> String {
 }
 
 regex!(PREAMBLE, r"(?i)^(based on|according to) [^,\n]{0,90}\b(context|documents?|text|vault|sources?|excerpts?)\b[^,\n]{0,30}, *");
+regex!(ASIDE, r"(?i)\((from|see|as (stated|shown|listed|noted)|according|source)\b[^)]*\)");
+regex!(FILLER, r"(?i)\b(approximately|roughly|about|typically|usually|generally|requires?|section|context|according|based|source|file|provided|mentioned|stated|specifically|also)\b");
+regex!(DEPENDENT, r"(?i)^[\s,;]*(due to|because|which|so that|to ensure|meaning|thereby|as a result|in order to)\b");
+regex!(LEAD_JOIN, r"(?i)^(and|but|while|whereas|whilst|however,?|also,?)\s+");
 regex!(
     REFUSAL,
     r"(?i)\bnot in (the |these |this |your )?(provided )?(documents?|context|text|vault|sources?)\b|\bnot (mentioned|provided|specified|stated|included|available|covered|found)\b|\b(context|documents?|text|vault)\b[^.]{0,60}\b(does not|doesn't|do not|don't)\b|\bno (information|mention|data)\b|\bcannot (be )?(answer|determin|find|tell)"
@@ -236,6 +239,10 @@ struct Context<'a> {
 
 impl Context<'_> {
     fn ok(&self, claim: &str) -> bool {
+        // Naming the source, or hedging, adds no fact: such words must not count against a true claim.
+        let claim = ASIDE.replace_all(claim, "");
+        let claim = FILLER.replace_all(&claim, " ");
+        let claim = claim.as_ref();
         if support_score(claim, &self.tokens) < 0.5 || !text::numbers_supported(claim, self.text) {
             return false;
         }
@@ -243,14 +250,11 @@ impl Context<'_> {
         self.units.iter().map(|u| support_score(claim, u)).fold(0.0, f64::max) >= 0.4
     }
 
-    /// Keep the supported leading clauses of a sentence. Returns (kept sentence, text cut).
+    /// Keep the supported clauses of a sentence. Returns (kept sentence, text cut).
     fn ground_sentence(&self, sentence: &str) -> (Option<String>, String) {
         let cites: String = CITE.find_iter(sentence).map(|m| m.as_str()).collect();
         let stripped = strip_citations(sentence);
         let plain = stripped.trim().trim_end_matches(['.', '!', '?']).trim();
-        if self.ok(plain) {
-            return (Some(sentence.to_string()), String::new());
-        }
         let end = sentence.trim_end().chars().last().filter(|c| ['.', '!', '?'].contains(c)).unwrap_or('.');
 
         // Alternating text and separators, like Python's capturing split.
@@ -279,22 +283,51 @@ impl Context<'_> {
             }
         }
 
-        let mut kept = String::new();
-        for clause in clauses {
-            let candidate = kept.clone() + &clause;
-            if !self.ok(&clause) || !self.ok(&candidate) {
-                break;
-            }
-            kept = candidate;
+        // A supported sentence stays whole, unless it hangs an unsupported reason on the end.
+        if self.ok(plain) && clauses.iter().all(|c| !DEPENDENT.is_match(c) || self.ok(c)) {
+            return (Some(sentence.to_string()), String::new());
         }
-        let kept = kept.trim_end_matches([' ', ',', ';']);
-        if kept.is_empty() || content_tokens(kept).len() < 3 {
+        // Each clause stands on its own evidence, so one bad part does not take the others with it.
+        // A "because ..." or "which ..." clause leans on the one before and goes when that one goes.
+        let (mut kept, mut cut, mut previous) = (String::new(), vec![], false);
+        for clause in clauses {
+            previous = self.ok(&clause) && (previous || !DEPENDENT.is_match(&clause));
+            if previous {
+                kept.push_str(&clause);
+            } else {
+                cut.push(clause.trim_matches([' ', ',', ';']).to_string());
+            }
+        }
+        let mut kept = LEAD_JOIN.replace(kept.trim_matches([' ', ',', ';']), "").into_owned();
+        if content_tokens(&kept).len() < 3 {
             return (None, plain.to_string());
         }
-        let cut = plain[kept.len()..].trim_matches([' ', ',', ';']).to_string();
+        if let Some(first) = kept.chars().next().filter(|c| c.is_lowercase()) {
+            kept.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
+        }
         let cites = if cites.is_empty() { cites } else { format!(" {cites}") };
-        (Some(format!("{kept}{cites}{end}")), cut)
+        (Some(format!("{kept}{cites}{end}")), cut.join("; "))
     }
+}
+
+/// What a claim may draw on: each line, and neighbouring lines of one source together, so that a heading and
+/// its rows, or a sentence and the one it continues, count as one piece of evidence.
+fn evidence(context: &str) -> Vec<Tokens> {
+    let lines: Vec<(Option<&str>, Tokens)> = context
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .map(|l| (CITE.find(l).map(|c| c.as_str()), content_tokens(&strip_citations(l))))
+        .filter(|(_, tokens)| !tokens.is_empty())
+        .collect();
+    let mut units: Vec<Tokens> = lines.iter().map(|l| l.1.clone()).collect();
+    for size in [2, 3] {
+        for window in lines.windows(size) {
+            if window[0].0.is_some() && window.iter().all(|l| l.0 == window[0].0) {
+                units.push(window.iter().flat_map(|l| l.1.iter().cloned()).collect());
+            }
+        }
+    }
+    units
 }
 
 fn substantial(line: &str) -> bool {
@@ -316,11 +349,7 @@ pub fn ground_answer(answer: &str, context: &str) -> (String, Vec<String>) {
     let ctx = Context {
         text: context,
         tokens: content_tokens(context),
-        units: context
-            .lines()
-            .filter(|l| l.starts_with("- ") || EXCERPT_LINE.is_match(l) || (!l.is_empty() && !l.starts_with('#')))
-            .map(content_tokens)
-            .collect(),
+        units: evidence(context),
     };
     // A bare "Silicon." or "45600 kWh" has too few words to score: keep it only if one line of a passage has those words.
     let short = strip_citations(answer).trim().trim_end_matches('.').trim().to_string();
@@ -517,6 +546,22 @@ mod tests {
         assert_eq!(ground_answer("3", "- Turbines have three blades. [1]").0, "3 [1].");
         let said = ground_answer("Based on the context provided, cells are built from silicon [1].", ctx).0;
         assert_eq!(said, "Cells are built from silicon [1].");
+    }
+
+    #[test]
+    fn one_unsupported_part_does_not_take_supported_parts_with_it() {
+        let ctx = "- Running costs. [1]\n- Model; Annual electricity. [1]\n- Large home unit; 4800 kWh. [1]\n\
+                   - Site: North school; Annual output kWh: 45600. [2]";
+        // Two files in one sentence, a source aside, and a heading on a different line from its value.
+        let said = "The North school has an annual output of 45,600 kWh, while the large home unit requires \
+                    approximately 4,800 kWh of electricity (from the \"Running costs\" section).";
+        let (kept, removed) = ground_answer(said, ctx);
+        assert!(kept.contains("45,600") && kept.contains("4,800"), "{kept} | {removed:?}");
+        // The invented part goes, the true part after it stays, and invented numbers never pass.
+        let said = "Penguins paint the turbines every spring, while the large home unit uses 4800 kWh of \
+                    electricity, and costs 900 dollars.";
+        let (kept, removed) = ground_answer(said, ctx);
+        assert!(kept.contains("4800") && !kept.contains("Penguins") && !kept.contains("900"), "{kept} | {removed:?}");
     }
 
     #[test]
