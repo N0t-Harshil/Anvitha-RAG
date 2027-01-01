@@ -1,32 +1,73 @@
-ANVITHA License (source-available, all rights reserved)
+ANVITHA Proprietary License, Version 1.2
+Source-available. All rights reserved.
 
-Copyright (c) 2026-2027 Harshil Gorasiya (https://github.com/N0t-Harshil). All rights reserved.
+Copyright (c) 2026-2027 Harshil Gorasiya (https://github.com/N0t-Harshil)
 
-This is not an open-source license. The source code is public so that it can be read. Publishing it does not
-give anyone the right to use it for free.
+This is not an open-source license. ANVITHA is a personal project its creator made for their own use. You are
+welcome to try it and send suggestions. You may not change it or claim it as yours. Nothing beyond section 2 is
+allowed without permission.
 
-1. What you may do without asking
-   - Read the source code.
-   - View and fork the repository on GitHub, only as far as GitHub's Terms of Service require. A fork does not
-     grant any right to run, change or share the code.
+1. Definitions
+   "Owner"           Harshil Gorasiya, the creator of ANVITHA.
+   "Software"        the source code, builds, installers, documentation, designs, logos and screenshots in this
+                     repository, and any part of them.
+   "Use"             run, install, copy, change, translate, port, merge, publish, distribute, host, offer as a
+                     service, sublicense, sell, or build on.
+   "Derivative work" anything made from or based on the Software, including a rewrite in another language made
+                     by following its code.
+   "You"             any person or organization that reads, forks or otherwise deals with the Software.
 
-2. What needs written permission first
-   Using, running, copying, changing, merging, publishing, distributing, hosting, sublicensing or selling the
-   software or any part of it, for any purpose (personal, educational or commercial), needs prior written
-   permission from Harshil Gorasiya. Permission may carry a fee. Ask through https://github.com/N0t-Harshil.
+2. What you may do without asking
+   a. Read the source code.
+   b. Try it: build or install the unchanged Software and run it on your own computer, for your own personal,
+      non-commercial use, to see how it works.
+   c. Send the Owner suggestions, bug reports and other feedback. The Owner may use them freely.
+   d. View and fork the repository on GitHub, only as far as GitHub's Terms of Service require.
+   Nothing else. Trying it gives no right to change it, share it, sell it or use it for work or business. A fork
+   gives no right to change or share the code.
 
-3. Credit to the creator
-   Every fork, copy, permitted use, and every work based on this software must name
-   "Harshil Gorasiya (https://github.com/N0t-Harshil)" as the original creator of ANVITHA, clearly, in its
-   README and in any about or credits screen, and must keep this license and copyright notice. Nobody may
-   present the software as their own work.
+3. What needs written permission
+   Any other Use, including changing it, sharing it and any educational, research, business or commercial use, needs
+   permission from the Owner, in writing, before you start. The Owner may refuse, set conditions or charge a fee.
+   Silence is not permission. Ask through https://github.com/N0t-Harshil.
 
-4. Ending
-   Any permission ends at once if these terms are broken.
+4. Credit to the creator
+   Every fork, copy, permitted Use and Derivative work must show this line in its README, its documentation and
+   any about or credits screen, where people will see it:
 
-5. Other people's components
+       ANVITHA was created by Harshil Gorasiya (https://github.com/N0t-Harshil).
+
+   It must also keep this license and every copyright notice. You may not remove or hide the credit, or present
+   the Software or a Derivative work as your own creation.
+
+5. Name and logo
+   The name "ANVITHA" and its logo may not be used to name, promote or suggest the Owner's approval of any other
+   product without written permission.
+
+6. No training of AI models
+   You may not use the Software to train, fine-tune or evaluate a machine learning model without written
+   permission.
+
+7. Changes you send
+   If you send a change, suggestion or pull request, you confirm that it is yours to give, and you give the Owner
+   a permanent, worldwide, free right to use, change, license and sell it.
+
+8. Use without permission
+   Any permission, including the right to try it, ends at once if you break these terms. You must then stop every
+   Use and delete your copies. Anyone found using the Software outside what this license allows may be charged a
+   license fee for that use, made to pay damages and legal costs, and taken to court, including under the German
+   Copyright Act (Urheberrechtsgesetz). Sections 4 to 11 continue to apply.
+
+9. Other people's components
    Third-party libraries, PDFium, the bundled fonts and downloaded models keep their own licenses, and nothing
-   here changes them.
+   here limits the rights they give.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO EVENT SHALL THE
-AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+10. No warranty, and limits on liability
+    The Software is provided free of charge to try, "as is", with no promise that it works or suits any purpose.
+    The Owner is liable only for intent and gross negligence, and for injury to life, body or health, and wherever
+    else the law does not allow liability to be excluded. All other liability is excluded.
+
+11. Law
+    The law of the Federal Republic of Germany applies. Rights that the law gives you and that cannot be excluded,
+    including consumer protection rules and sections 69d and 69e of the Copyright Act, are not affected. If part
+    of this license cannot be enforced, the rest stays in force.

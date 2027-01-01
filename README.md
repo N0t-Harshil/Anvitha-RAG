@@ -339,7 +339,8 @@ as **Old format** in Library; click **Build notes**. The Python code is still in
 
 ## License
 
-**Not open source. All rights reserved.** You may read the code. Using, copying, changing or sharing it needs
-written permission first, and every fork, copy or permitted use must credit
-[Harshil Gorasiya](https://github.com/N0t-Harshil) as the original creator. See `LICENSE`. PDFium, the bundled fonts,
+**A personal project, not open source. All rights reserved.** You are welcome to try the unchanged app on your own
+computer and send suggestions. You may not change it, share it, use it for work or business, or claim it as yours
+without written permission. Every fork or permitted use must credit [Harshil Gorasiya](https://github.com/N0t-Harshil)
+as the original creator. Use outside these terms may be charged for and pursued under German law. See `LICENSE`. PDFium, the bundled fonts,
 the libraries and the downloaded models keep their own licenses.

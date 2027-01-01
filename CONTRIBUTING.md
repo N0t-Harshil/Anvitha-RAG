@@ -1,7 +1,7 @@
 # Contributing
 
 ANVITHA is created and owned by [Harshil Gorasiya](https://github.com/N0t-Harshil). It is **not open source** (see
-`LICENSE`), so ask before you start work on it. By sending a change you agree that Harshil Gorasiya may use,
+`LICENSE`). Suggestions and bug reports are welcome; ask before you change any code. By sending a change you agree that Harshil Gorasiya may use,
 change, license and sell it as part of ANVITHA.
 
 ## Quick start
